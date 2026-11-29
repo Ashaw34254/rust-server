@@ -175,6 +175,9 @@ C:\RustDeck\
 
 Ordered by priority. ✅ means done; the other items are planned.
 
+> **Status (29 Nov 2026):** every item except 1 is built. Item 1 is testing on a real RustDedicated on the VPS, together with the
+> outside services that were only tested against stand-ins here (listed in item 1).
+
 **Tier 1: harden v1.0**
 
 | # | Item | Notes |
