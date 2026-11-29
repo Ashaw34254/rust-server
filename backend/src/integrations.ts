@@ -25,6 +25,10 @@ interface Integrations {
   githubToken: string | null;
   steamApiKey: string | null;
   discordWebhook: string | null;
+  /** A second webhook for a PUBLIC channel (wipe announcements for players). */
+  publicWebhook: string | null;
+  /** Announce scheduled wipes there: 24 h before, 1 h before, and when live. */
+  announceWipes: boolean;
   alerts: Record<AlertEvent, boolean>;
   screening: {
     /** Flag game bans (EAC bans in Rust count) newer than this many days. 0 = any age. */
@@ -42,6 +46,8 @@ const defaults = (): Integrations => ({
   githubToken: null,
   steamApiKey: null,
   discordWebhook: null,
+  publicWebhook: null,
+  announceWipes: true,
   alerts: { suspicious: true, antihack: true, bans: true, crash: true, online: false, maintenance: true, performance: true, backupFailed: true },
   screening: { gameBanDays: 365, newAccountDays: 30, flagVac: true, flagPrivateProfile: false },
 });
@@ -75,19 +81,26 @@ export function integrationsView() {
     githubToken: mask(i.githubToken),
     steamApiKey: mask(i.steamApiKey),
     discordWebhook: i.discordWebhook ? i.discordWebhook.replace(/\/[^/]+$/, '/••••') : null,
+    publicWebhook: i.publicWebhook ? i.publicWebhook.replace(/\/[^/]+$/, '/••••') : null,
+    announceWipes: i.announceWipes,
     alerts: i.alerts,
     alertLabels: ALERT_EVENTS,
     screening: i.screening,
   };
 }
 
-const WEBHOOK_RE = /^https:\/\/(discord\.com|discordapp\.com|canary\.discord\.com|ptb\.discord\.com)\/api\/webhooks\/\d+\/[\w-]+$/;
+const DISCORD_WEBHOOK_RE = /^https:\/\/(discord\.com|discordapp\.com|canary\.discord\.com|ptb\.discord\.com)\/api\/webhooks\/\d+\/[\w-]+$/;
+// Automated tests point webhooks at a local mock. Never enabled in normal use.
+const TEST_WEBHOOK_RE = /^http:\/\/127\.0\.0\.1:\d+\/api\/webhooks\/\d+\/[\w-]+$/;
+const WEBHOOK_RE = { test: (s: string) => DISCORD_WEBHOOK_RE.test(s) || (process.env.RUSTDECK_ALLOW_TEST_WEBHOOKS === '1' && TEST_WEBHOOK_RE.test(s)) };
 
 /** Saves changes. A secret field of "" clears it, and undefined leaves it alone. */
 export function updateIntegrations(patch: {
   githubToken?: unknown;
   steamApiKey?: unknown;
   discordWebhook?: unknown;
+  publicWebhook?: unknown;
+  announceWipes?: unknown;
   alerts?: unknown;
   screening?: unknown;
 }): void {
@@ -107,6 +120,13 @@ export function updateIntegrations(patch: {
     if (url && !WEBHOOK_RE.test(url)) throw new HttpError(400, 'That is not a Discord webhook URL (https://discord.com/api/webhooks/…).');
     i.discordWebhook = url || null;
   }
+  if (patch.publicWebhook !== undefined) {
+    const url = String(patch.publicWebhook).trim();
+    if (url && !WEBHOOK_RE.test(url)) throw new HttpError(400, 'That is not a Discord webhook URL (https://discord.com/api/webhooks/…).');
+    if (url && url === i.discordWebhook) throw new HttpError(400, 'Use a different channel than the staff alerts. This one is public.');
+    i.publicWebhook = url || null;
+  }
+  if (typeof patch.announceWipes === 'boolean') i.announceWipes = patch.announceWipes;
   if (patch.alerts && typeof patch.alerts === 'object') {
     for (const k of Object.keys(ALERT_EVENTS) as AlertEvent[]) {
       const v = (patch.alerts as Record<string, unknown>)[k];

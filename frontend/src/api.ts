@@ -81,7 +81,7 @@ export const api = {
 
   integrations: () => call<IntegrationsInfo>('GET', '/api/integrations'),
   saveIntegrations: (patch: Record<string, unknown>) => call<IntegrationsInfo>('PUT', '/api/integrations', patch),
-  testDiscord: () => call('POST', '/api/integrations/test-discord'),
+  testDiscord: (which: 'staff' | 'public' = 'staff') => call('POST', '/api/integrations/test-discord', { which }),
   flagged: () => call<FlaggedPlayer[]>('GET', '/api/security/flagged'),
   checkPlayer: (steamId: string) => call<FlaggedPlayer>('POST', '/api/players/check', { steamId }),
   combatlog: (steamId: string) => call<{ text: string }>('GET', `/api/players/${steamId}/combatlog`),

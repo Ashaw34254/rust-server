@@ -344,6 +344,8 @@ export interface IntegrationsInfo {
   githubToken: string | null;
   steamApiKey: string | null;
   discordWebhook: string | null;
+  publicWebhook: string | null;
+  announceWipes: boolean;
   alerts: Record<string, boolean>;
   alertLabels: Record<string, string>;
   screening: { gameBanDays: number; newAccountDays: number; flagVac: boolean; flagPrivateProfile: boolean };

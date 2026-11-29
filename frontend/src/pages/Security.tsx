@@ -318,6 +318,7 @@ function BanListsCard() {
 function IntegrationsCards({ info, reload }: { info: IntegrationsInfo; reload: () => void }) {
   const [key, setKey] = useState('');
   const [hook, setHook] = useState('');
+  const [pubHook, setPubHook] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   const save = (patch: Record<string, unknown>, done?: string) =>
@@ -393,7 +394,7 @@ function IntegrationsCards({ info, reload }: { info: IntegrationsInfo; reload: (
             </Button>
             {info.discordWebhook && (
               <>
-                <Button disabled={busy} onClick={() => void run(api.testDiscord).then((ok) => ok && setMsg('Test message sent. Check Discord.'))}>
+                <Button disabled={busy} onClick={() => void run(() => api.testDiscord('staff')).then((ok) => ok && setMsg('Test message sent. Check Discord.'))}>
                   Send test
                 </Button>
                 <Button disabled={busy} onClick={() => void save({ discordWebhook: '' }, 'Webhook removed.')}>
@@ -411,6 +412,42 @@ function IntegrationsCards({ info, reload }: { info: IntegrationsInfo; reload: (
               </label>
             ))}
           </fieldset>
+        </div>
+      </Card>
+
+      <Card title="Wipe announcements (public)">
+        <div className="space-y-4 text-sm">
+          <p className="text-neutral-400">
+            A second webhook for a channel your <b>players</b> see (e.g. #wipe-info). Every scheduled wipe, including force-wipe day,
+            is announced 24 hours before, 1 hour before (also in-game), and when it's live, with the connect command. Discord shows
+            the time in each player's own time zone.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <TextInput
+              value={pubHook}
+              onChange={(e) => setPubHook(e.target.value)}
+              placeholder={info.publicWebhook ?? 'https://discord.com/api/webhooks/… (public channel)'}
+              className="max-w-xl font-mono"
+              autoComplete="off"
+            />
+            <Button variant="primary" disabled={busy || !pubHook.trim()} onClick={() => void save({ publicWebhook: pubHook.trim() }, 'Public webhook saved.').then(() => setPubHook(''))}>
+              Save
+            </Button>
+            {info.publicWebhook && (
+              <>
+                <Button disabled={busy} onClick={() => void run(() => api.testDiscord('public')).then((ok) => ok && setMsg('Test announcement sent.'))}>
+                  Send test
+                </Button>
+                <Button disabled={busy} onClick={() => void save({ publicWebhook: '' }, 'Public webhook removed.')}>
+                  Remove
+                </Button>
+              </>
+            )}
+          </div>
+          <label className="flex items-center gap-3">
+            <input type="checkbox" checked={info.announceWipes} onChange={(e) => void save({ announceWipes: e.target.checked })} />
+            Announce scheduled wipes
+          </label>
         </div>
       </Card>
       {msg && <p className="text-sm text-emerald-300">{msg}</p>}

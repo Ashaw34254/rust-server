@@ -699,8 +699,8 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
     recomputeFlags();
     return integrationsView();
   });
-  app.post('/api/integrations/test-discord', async () => {
-    await sendTest().catch((err) => {
+  app.post('/api/integrations/test-discord', async (req) => {
+    await sendTest((req.body as { which?: unknown })?.which === 'public' ? 'public' : 'staff').catch((err) => {
       throw new HttpError(400, errorMessage(err));
     });
     return { ok: true };

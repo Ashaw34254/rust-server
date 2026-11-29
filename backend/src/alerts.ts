@@ -16,7 +16,7 @@ interface Pending {
   fields?: { name: string; value: string; inline?: boolean }[];
 }
 
-const queue: Pending[] = [];
+const queue: (Pending & { url: string })[] = [];
 let sending = false;
 
 /** Sends an alert if Discord is set up and this kind of event is switched on. */
@@ -24,15 +24,29 @@ export function alert(event: AlertEvent, msg: Pending): void {
   const i = integrations();
   if (!i.discordWebhook || !i.alerts[event]) return;
   if (queue.length > 50) return; // don't pile up if Discord is down
-  queue.push(msg);
+  queue.push({ ...msg, url: i.discordWebhook });
   void pump();
 }
 
-/** Sends right away and reports errors (used by the "Send test" button). */
-export async function sendTest(): Promise<void> {
-  const url = integrations().discordWebhook;
-  if (!url) throw new Error('Add a Discord webhook URL first.');
-  await post(url, { title: 'RustDeck test', description: 'Alerts from your Rust server will show up here. ✅', tone: 'good' });
+/** Posts to the PUBLIC announcements webhook (players see it), e.g. wipe news. */
+export function announcePublic(msg: Pending): boolean {
+  const url = integrations().publicWebhook;
+  if (!url || queue.length > 50) return false;
+  queue.push({ ...msg, url });
+  void pump();
+  return true;
+}
+
+/** Sends right away and reports errors (used by the "Send test" buttons). */
+export async function sendTest(which: 'staff' | 'public' = 'staff'): Promise<void> {
+  const url = which === 'public' ? integrations().publicWebhook : integrations().discordWebhook;
+  if (!url) throw new Error('Add the webhook URL first.');
+  await post(
+    url,
+    which === 'public'
+      ? { title: 'RustDeck test', description: 'Wipe announcements for players will show up here. 📣', tone: 'info' }
+      : { title: 'RustDeck test', description: 'Alerts from your Rust server will show up here. ✅', tone: 'good' },
+  );
 }
 
 async function post(url: string, msg: Pending): Promise<void> {
@@ -74,10 +88,8 @@ async function pump(): Promise<void> {
   try {
     while (queue.length) {
       const msg = queue.shift()!;
-      const url = integrations().discordWebhook;
-      if (!url) break;
       try {
-        await post(url, msg);
+        await post(msg.url, msg);
       } catch (err) {
         log('rustdeck', `Discord alert failed: ${errorMessage(err)}`);
       }

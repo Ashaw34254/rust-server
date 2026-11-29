@@ -7,6 +7,12 @@ import { isServerInstalled, jobs } from './installer.js';
 import { log } from './logs.js';
 import { announceOp, backupOp, commandOp, ops, restartOp, updateOp, wipeOp } from './ops.js';
 import { paths } from './paths.js';
+import { announcePublic, plain } from './alerts.js';
+import { integrations } from './integrations.js';
+import { publicIp } from './network.js';
+import { rcon } from './rconClient.js';
+import { server } from './serverManager.js';
+import { getSettings } from './settings.js';
 
 /**
  * Scheduled tasks, stored in <home>/schedule.json. Times are in the machine's local time zone,
@@ -44,6 +50,8 @@ export interface Task extends TaskInput {
   createdAt: number;
   lastRun: number | null;
   lastResult: { ok: boolean; message: string; at: number } | null;
+  /** Wipe announcements already sent for the upcoming slot. */
+  announced?: { slot: number; sent: ('24h' | '1h')[] };
 }
 
 const FORCEWIPE_UTC_HOUR = 18;
@@ -177,6 +185,64 @@ function startAction(task: Task, slot: number): Promise<void> | string {
   }
 }
 
+// ---------- wipe announcements (public Discord channel + in-game) ----------
+
+async function announceWipe(task: Task, stage: '24h' | '1h' | 'live', slot: number): Promise<void> {
+  const i = integrations();
+  if (task.action.type !== 'wipe' || !i.announceWipes) return;
+  const s = getSettings();
+  const ip = await publicIp().catch(() => null);
+  const unix = Math.floor(slot / 1000);
+  const kind = task.action.blueprints ? 'Full wipe (map + blueprints)' : 'Map wipe';
+  const force = task.when.kind === 'forcewipe';
+  const when = force
+    ? `Facepunch's monthly update. The wipe happens as soon as it's released, from about <t:${unix}:t> (<t:${unix}:R>).`
+    : `<t:${unix}:F> (<t:${unix}:R>)`;
+  const map = s.levelUrl ? 'Custom map' : `Size ${s.worldSize}, seed ${s.seed}`;
+  const connect = ip ? { name: 'Connect', value: `client.connect ${ip}:${s.port}` } : null;
+  const fields = connect ? [connect] : [];
+
+  if (stage === 'live') {
+    announcePublic({
+      title: '✅ The server has wiped!',
+      description: `**${plain(s.hostname)}** is fresh. ${kind}. Come get the early-wipe advantage!`,
+      tone: 'good',
+      fields: [{ name: 'Map', value: map, inline: true }, ...fields],
+    });
+    return;
+  }
+  announcePublic({
+    title: stage === '24h' ? '🗓️ Wipe in about 24 hours' : '⏰ Wipe in about 1 hour',
+    description: `**${plain(s.hostname)}**: ${kind}\n${when}`,
+    tone: stage === '24h' ? 'info' : 'warn',
+    fields,
+  });
+  if (stage === '1h' && server.state === 'online' && rcon.connected) {
+    rcon.send(`say ${force ? 'Force wipe' : kind} in about 1 hour${force ? ' (when Facepunch releases the update)' : ''}!`);
+  }
+  log('rustdeck', `Wipe announcement sent (${stage}) for "${task.name}".`);
+}
+
+/** Sends the 24 h / 1 h notices for upcoming wipes (each once per wipe). */
+function checkAnnouncements(now: number): void {
+  for (const task of tasks) {
+    if (!task.enabled || task.action.type !== 'wipe') continue;
+    const next = nextRun(task, now);
+    if (next === null) continue;
+    if (task.announced?.slot !== next) task.announced = { slot: next, sent: [] };
+    const until = next - now;
+    const sent = task.announced.sent;
+    let stage: '24h' | '1h' | null = null;
+    if (until > 0 && until <= 3_600_000 && !sent.includes('1h')) stage = '1h';
+    else if (until > 3_600_000 && until <= 24 * 3_600_000 && !sent.includes('24h')) stage = '24h';
+    if (!stage) continue;
+    sent.push(stage);
+    if (stage === '1h') sent.push('24h'); // never send a late "24 hours" after the 1-hour notice
+    save();
+    void announceWipe(task, stage, next).catch((err) => log('rustdeck', `Wipe announcement failed: ${errorMessage(err)}`));
+  }
+}
+
 async function execute(task: Task, slot: number): Promise<void> {
   task.lastRun = slot;
   save();
@@ -187,6 +253,9 @@ async function execute(task: Task, slot: number): Promise<void> {
       typeof r === 'string'
         ? { ok: true, message: r, at: Date.now() }
         : { ok: ops.last?.ok ?? true, message: ops.last?.message ?? 'Done.', at: Date.now() };
+    if (task.action.type === 'wipe' && task.lastResult.ok && task.lastResult.message !== 'Cancelled.') {
+      await announceWipe(task, 'live', slot);
+    }
   } catch (err) {
     task.lastResult = { ok: false, message: errorMessage(err), at: Date.now() };
     log('rustdeck', `Scheduled task "${task.name}" failed: ${errorMessage(err)}`);
@@ -198,6 +267,7 @@ function tick(): void {
   ensureLoaded();
   if (!isServerInstalled()) return;
   const now = Date.now();
+  checkAnnouncements(now);
   for (const task of tasks) {
     if (!task.enabled) continue;
     const slot = dueSlot(task, now);
@@ -273,6 +343,9 @@ export function runTaskNow(id: string): void {
       () => {
         task.lastResult = { ok: ops.last?.ok ?? true, message: ops.last?.message ?? 'Done.', at: Date.now() };
         save();
+        if (task.action.type === 'wipe' && task.lastResult.ok && task.lastResult.message !== 'Cancelled.') {
+          void announceWipe(task, 'live', Date.now()).catch(() => {});
+        }
       },
       (err) => {
         task.lastResult = { ok: false, message: errorMessage(err), at: Date.now() };

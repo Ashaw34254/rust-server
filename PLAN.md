@@ -188,7 +188,7 @@ Ordered by priority. ✅ means done; the other items are planned.
 | # | Item | Notes |
 |---|---|---|
 | 4 | **Two-way Discord bot** | In-game ↔ Discord chat bridge, staff slash commands (`/status`, `/kick`, `/ban`, `/restart`), and a live status message (players, next wipe, connect command). Needs a bot token. |
-| 5 | **Wipe announcements** | Post to Discord and in-game at 24h / 1h / when the wipe is live, with the new map. |
+| 5 | ✅ **Wipe announcements** | Post to Discord and in-game at 24h / 1h / when the wipe is live, with the new map. |
 | 6 | **Map viewer** | Current map, and seed previews before a wipe, through the RustMaps API (needs a free key). |
 | 7 | **Off-site backups** | Upload to Cloudflare R2, S3 or Backblaze B2 (any S3-compatible service) after each backup, with its own retention. |
 | 8 | ✅ **Performance alerts** | Discord alerts for low FPS, high RAM, a fast-growing entity count or low disk space, each with a suggested fix. |
