@@ -38,6 +38,8 @@ interface Integrations {
   bot: BotConfig;
   /** Copies of each backup in S3-compatible storage (Amazon S3, Cloudflare R2, Backblaze B2, MinIO…). */
   offsite: OffsiteConfig;
+  /** Server listing sites: vote rewards. */
+  listing: ListingConfig;
   screening: {
     /** Flag game bans (EAC bans in Rust count) newer than this many days. 0 = any age. */
     gameBanDays: number;
@@ -60,6 +62,14 @@ export interface BotConfig {
   /** Discord role allowed to /restart as well. */
   adminRoleId: string | null;
   bridgeChat: boolean;
+}
+
+export interface ListingConfig {
+  /** What players type in chat to claim a vote reward. Empty = off. */
+  voteCommand: string;
+  /** RCON commands run once per claimed vote. {steamid} and {name} are filled in. */
+  rewards: string[];
+  sites: Partial<Record<'rustServersNet' | 'rustServersGg' | 'bestServers', { id: string; key: string }>>;
 }
 
 export interface OffsiteConfig {
@@ -87,6 +97,7 @@ const defaults = (): Integrations => ({
   discordWebhook: null,
   publicWebhook: null,
   announceWipes: true,
+  listing: { voteCommand: '!vote', rewards: ['inventory.giveto {steamid} scrap 100'], sites: {} },
   offsite: { enabled: false, endpoint: null, region: 'auto', bucket: null, prefix: 'rustdeck/', accessKeyId: null, secretAccessKey: null, keep: 30, uploadManual: true },
   bot: { token: null, chatChannelId: null, statusChannelId: null, statusMessageId: null, modRoleId: null, adminRoleId: null, bridgeChat: true },
   alerts: { suspicious: true, antihack: true, bans: true, reports: true, chat: true, crash: true, online: false, maintenance: true, performance: true, backupFailed: true },
@@ -100,7 +111,7 @@ export function integrations(): Integrations {
     try {
       const stored = JSON.parse(fs.readFileSync(file(), 'utf8')) as Partial<Integrations>;
       const d = defaults();
-      current = { ...d, ...stored, alerts: { ...d.alerts, ...stored.alerts }, bot: { ...d.bot, ...stored.bot }, offsite: { ...d.offsite, ...stored.offsite }, screening: { ...d.screening, ...stored.screening } };
+      current = { ...d, ...stored, alerts: { ...d.alerts, ...stored.alerts }, bot: { ...d.bot, ...stored.bot }, offsite: { ...d.offsite, ...stored.offsite }, listing: { ...d.listing, ...stored.listing }, screening: { ...d.screening, ...stored.screening } };
     } catch {
       current = defaults();
     }
@@ -128,6 +139,10 @@ export function integrationsView() {
     alerts: i.alerts,
     bot: { ...i.bot, token: mask(i.bot.token) },
     offsite: { ...i.offsite, secretAccessKey: mask(i.offsite.secretAccessKey) },
+    listing: {
+      ...i.listing,
+      sites: Object.fromEntries(Object.entries(i.listing.sites).map(([k, v]) => [k, v && { id: v.id, key: mask(v.key) }])),
+    },
     alertLabels: ALERT_EVENTS,
     screening: i.screening,
   };
@@ -149,6 +164,7 @@ export function updateIntegrations(patch: {
   alerts?: unknown;
   bot?: unknown;
   offsite?: unknown;
+  listing?: unknown;
   screening?: unknown;
 }): void {
   const i = integrations();
@@ -239,6 +255,38 @@ export function updateIntegrations(patch: {
       throw new HttpError(400, 'Fill in the endpoint, bucket and both keys before turning off-site backups on.');
     }
     i.offsite = next;
+  }
+  if (patch.listing && typeof patch.listing === 'object') {
+    const l = patch.listing as Record<string, unknown>;
+    if (l.voteCommand !== undefined) {
+      const c = String(l.voteCommand).trim();
+      if (c && !/^[!/.]?[a-z0-9]{2,20}$/i.test(c)) throw new HttpError(400, 'The vote command is one word, e.g. !vote');
+      i.listing.voteCommand = c;
+    }
+    if (l.rewards !== undefined) {
+      if (!Array.isArray(l.rewards) || l.rewards.length > 20) throw new HttpError(400, 'Up to 20 reward commands.');
+      const rewards = l.rewards.map((r) => String(r).trim()).filter(Boolean);
+      for (const r of rewards) {
+        if (r.length > 200 || /[\r\n]/.test(r)) throw new HttpError(400, 'Each reward command is one line, up to 200 characters.');
+      }
+      i.listing.rewards = rewards;
+    }
+    if (l.sites && typeof l.sites === 'object') {
+      for (const [k, v] of Object.entries(l.sites as Record<string, unknown>)) {
+        if (!['rustServersNet', 'rustServersGg', 'bestServers'].includes(k)) continue;
+        const site = k as keyof ListingConfig['sites'];
+        if (v === null || v === '') {
+          delete i.listing.sites[site];
+          continue;
+        }
+        const o = v as { id?: unknown; key?: unknown };
+        const id = String(o.id ?? i.listing.sites[site]?.id ?? '').trim();
+        const key = o.key === undefined || o.key === '' ? (i.listing.sites[site]?.key ?? '') : String(o.key).trim();
+        if (id && !/^[\w-]{1,40}$/.test(id)) throw new HttpError(400, 'The server ID is the number or name in your server page address.');
+        if (!/^[\w-]{8,100}$/.test(key)) throw new HttpError(400, 'Paste the server key from the site (its API or server-key page).');
+        i.listing.sites[site] = { id, key };
+      }
+    }
   }
   if (patch.screening && typeof patch.screening === 'object') {
     const s = patch.screening as Record<string, unknown>;

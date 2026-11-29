@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { ListingPanel } from '../components/Listing';
 import { NetworkPanel } from '../components/Network';
 import { RemoteAccessPanel } from '../components/RemoteAccess';
 import { AuditPanel, MyAccountPanel, TeamPanel } from '../components/Team';
@@ -101,6 +102,10 @@ export function SettingsPage({
             PvE mode (players cannot hurt each other)
           </label>
         </div>
+      </Card>
+
+      <Card title="Listing sites and vote rewards">
+        <ListingPanel isOwner={isOwner} />
       </Card>
 
       <Card title="Map">

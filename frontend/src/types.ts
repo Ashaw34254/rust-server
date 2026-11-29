@@ -408,6 +408,11 @@ export interface IntegrationsInfo {
     bridgeChat: boolean;
   };
   offsite: OffsiteConfig;
+  listing: {
+    voteCommand: string;
+    rewards: string[];
+    sites: Partial<Record<'rustServersNet' | 'rustServersGg' | 'bestServers', { id: string; key: string | null }>>;
+  };
   botStatus: { state: 'off' | 'connecting' | 'ready' | 'error'; error: string | null; botName: string | null; inviteUrl: string | null };
   screening: { gameBanDays: number; newAccountDays: number; flagVac: boolean; flagPrivateProfile: boolean };
 }
@@ -529,4 +534,9 @@ export interface RemoteBackup {
   lastModified: number;
   reason: string;
   local: boolean;
+}
+
+export interface ListingInfo {
+  votes: { site: string; url: string }[];
+  battlemetrics: { id: string; url: string; name: string; rank: number | null; players: number; maxPlayers: number; status: string } | { error: string } | null;
 }

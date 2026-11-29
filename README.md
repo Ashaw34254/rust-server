@@ -90,7 +90,8 @@ are kept, and a running Rust server keeps running. **Uninstalling:** run
   plus off-site copies in S3-compatible storage (Cloudflare R2, Backblaze B2, Amazon S3…)
 - **Plugins**: switch between Vanilla, Oxide and Carbon; upload `.cs` plugins or install them from uMod
   (checksum-verified); enable/disable, reload, edit configs, check for updates
-- **Settings**: server options, firewall, login and remote access
+- **Settings**: server options, firewall, login and remote access, listing sites (BattleMetrics rank, `!vote` rewards for
+  Rust-Servers.net, RustServers.gg and BestServers.com without a plugin)
 
 ## Security
 

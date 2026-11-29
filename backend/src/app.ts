@@ -34,6 +34,7 @@ import { domainCertificate, domainState, issueCertificate, needsRenewal, setDoma
 import { downloadRemote, listRemote, offsiteState, queueUpload, testOffsite } from './offsite.js';
 import { closeReport, reportsView } from './reports.js';
 import { chatModConfig, listMutes, mute, muteFor, unmute, updateChatModConfig } from './chatmod.js';
+import { battleMetrics, voteLinks, voteStatus } from './listing.js';
 import { currentMap, generateMap, lookupMap, setNextMap } from './maps.js';
 import { errorMessage, HttpError } from './errors.js';
 import { installedBuildId, isServerInstalled, jobs, startInstallJob } from './installer.js';
@@ -823,6 +824,13 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
   });
   app.get('/api/chatmod', async () => chatModConfig());
   app.put('/api/chatmod', async (req) => updateChatModConfig(req.body));
+
+  // ----- server listing sites -----
+  app.get<{ Querystring: { refresh?: string } }>('/api/listing', async (req) => ({
+    votes: voteLinks(),
+    battlemetrics: await battleMetrics(req.query.refresh === '1').catch((err) => ({ error: errorMessage(err) })),
+  }));
+  app.get<SteamParams>('/api/listing/votes/:steamId', async (req) => voteStatus(req.params.steamId));
 
   // ----- F7 reports -----
   app.get<{ Querystring: { all?: string } }>('/api/reports', async (req) => reportsView(req.query.all === '1'));

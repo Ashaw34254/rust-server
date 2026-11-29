@@ -6,6 +6,7 @@ import type {
   BanListsInfo,
   BanSource,
   ConvarInfo,
+  ListingInfo,
   DomainState,
   ChatLine,
   ChatModConfig,
@@ -198,6 +199,9 @@ export const api = {
   unmute: (steamId: string) => call('POST', '/api/chat/unmute', { steamId }),
   chatMod: () => call<ChatModConfig>('GET', '/api/chatmod'),
   saveChatMod: (c: ChatModConfig) => call<ChatModConfig>('PUT', '/api/chatmod', c),
+
+  listing: (refresh = false) => call<ListingInfo>('GET', `/api/listing${refresh ? '?refresh=1' : ''}`),
+  voteStatus: (steamId: string) => call<{ site: string; status: string }[]>('GET', `/api/listing/votes/${steamId}`),
 
   reports: (all: boolean) => call<ReportsInfo>('GET', `/api/reports${all ? '?all=1' : ''}`),
   closeReport: (id: number, closed: boolean) => call('POST', `/api/reports/${id}/close`, { closed }),

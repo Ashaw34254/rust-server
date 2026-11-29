@@ -220,6 +220,7 @@ let publicIpCache: { ip: string; at: number } | null = null;
 
 /** Asks ipify.org for this machine's public IP (the only data sent is the request itself). */
 export async function publicIp(): Promise<string | null> {
+  if (process.env.RUSTDECK_PUBLIC_IP) return process.env.RUSTDECK_PUBLIC_IP; // tests
   if (publicIpCache && Date.now() - publicIpCache.at < 10 * 60_000) return publicIpCache.ip;
   try {
     const res = await fetch('https://api.ipify.org?format=json', { signal: AbortSignal.timeout(6000) });
