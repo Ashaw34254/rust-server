@@ -227,9 +227,38 @@ export function chatFor(steamId: string, limit = 200) {
   );
 }
 
+/** Chat search for moderators: text (case-insensitive), player, channel, and paging back in time. */
+export function searchChat(q: { text?: string; steamId?: string; channel?: string; before?: number; limit?: number }) {
+  return safe(() => {
+    const where: string[] = [];
+    const args: (string | number)[] = [];
+    if (q.text) {
+      where.push("message LIKE ? ESCAPE '\\'");
+      args.push(`%${q.text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    }
+    if (q.steamId) {
+      where.push('steam_id = ?');
+      args.push(q.steamId);
+    }
+    if (q.channel) {
+      where.push('channel = ?');
+      args.push(q.channel);
+    }
+    if (q.before) {
+      where.push('ts < ?');
+      args.push(q.before);
+    }
+    const sql = `SELECT ts, steam_id AS steamId, name, channel, message FROM chat ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ts DESC LIMIT ?`;
+    return (open().prepare(sql).all(...args, Math.min(500, q.limit ?? 200)) as { ts: number; steamId: string; name: string; channel: string; message: string }[]).map((r) => ({
+      ...r,
+      ts: Number(r.ts),
+    }));
+  }, []);
+}
+
 // ---------- staff notes / warnings / moderation record ----------
 
-export type NoteKind = 'note' | 'warning' | 'kick' | 'ban' | 'unban';
+export type NoteKind = 'note' | 'warning' | 'kick' | 'ban' | 'unban' | 'mute' | 'unmute';
 
 export function addNote(steamId: string, author: string, kind: NoteKind, text: string): number | null {
   return safe(() => {

@@ -6,6 +6,9 @@ import type {
   BanListsInfo,
   BanSource,
   ConvarInfo,
+  ChatLine,
+  ChatModConfig,
+  MuteInfo,
   ReportsInfo,
   OffsiteState,
   RemoteBackup,
@@ -183,6 +186,16 @@ export const api = {
   mapLookup: (size: number, seed: number) => call<MapLookup>('GET', `/api/map/lookup?size=${size}&seed=${seed}`),
   generateMap: (size: number, seed: number) => call<MapLookup>('POST', '/api/map/generate', { size, seed }),
   setNextMap: (m: { size: number; seed: number } | null) => call('POST', '/api/map/next', m ?? {}),
+
+  chatSearch: (q: { q?: string; steamId?: string; channel?: string; before?: number }) => {
+    const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]));
+    return call<ChatLine[]>('GET', `/api/chat?${qs}`);
+  },
+  mutes: () => call<MuteInfo[]>('GET', '/api/chat/mutes'),
+  mute: (steamId: string, minutes: number, reason: string) => call('POST', '/api/chat/mute', { steamId, minutes, reason }),
+  unmute: (steamId: string) => call('POST', '/api/chat/unmute', { steamId }),
+  chatMod: () => call<ChatModConfig>('GET', '/api/chatmod'),
+  saveChatMod: (c: ChatModConfig) => call<ChatModConfig>('PUT', '/api/chatmod', c),
 
   reports: (all: boolean) => call<ReportsInfo>('GET', `/api/reports${all ? '?all=1' : ''}`),
   closeReport: (id: number, closed: boolean) => call('POST', `/api/reports/${id}/close`, { closed }),

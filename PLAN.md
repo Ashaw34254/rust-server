@@ -179,7 +179,7 @@ Ordered by priority. ✅ means done; the other items are planned.
 
 | # | Item | Notes |
 |---|---|---|
-| 1 | **Verify on real RustDedicated** | AntiHack lines, `server.bansServerEndpoint`, `combatlog`, force-wipe build detection, Oxide/Carbon loading. Also the real Discord bot (tested against a mock gateway) the real RustMaps API (tested against a mock built from two open-source clients), the F7 report message format, and off-site backups to a real R2/B2 bucket (tested against moto with signature checking on). Fix the code wherever the fake server got something wrong. Needs the VPS. |
+| 1 | **Verify on real RustDedicated** | AntiHack lines, `server.bansServerEndpoint`, `combatlog`, force-wipe build detection, Oxide/Carbon loading. Also the real Discord bot (tested against a mock gateway) the real RustMaps API (tested against a mock built from two open-source clients), the F7 report message format, `mutechat`/`unmutechat`, and off-site backups to a real R2/B2 bucket (tested against moto with signature checking on). Fix the code wherever the fake server got something wrong. Needs the VPS. |
 | 2 | ✅ **History that survives restarts** | SQLite through Node's built-in `node:sqlite` (no extra native dependency). Server metrics kept 30 days (30-second samples, thinned to 5-minute averages after 24 hours), operation/task history, player sessions. Charts get 24h / 7d / 30d ranges. |
 | 3 | ✅ **Self-update** | "RustDeck x.y is available → Update", reusing the installer's upgrade path. Needs a place to publish releases (e.g. GitHub Releases). |
 
@@ -201,7 +201,7 @@ Ordered by priority. ✅ means done; the other items are planned.
 | 10 | ✅ **F7 reports inbox** | Reports from RCON `Report` messages and `cheatreport` log lines, in the Security tab and on the player's profile. Being reported by 2+ players in 30 days flags them. The exact message format is to verify on a real server (item 1). |
 | 11 | ✅ **Player profile page** | Sessions, aliases, Steam info, combat log, chat history, notes, warnings, bans. |
 | 12 | ✅ **Advanced config editor** | Full `server.cfg` and convars with search, plus custom maps (`levelurl`). |
-| 13 | **Chat moderation** | Word filter, auto-mute, searchable chat logs. |
+| 13 | ✅ **Chat moderation** | Word filter (whole words, `*` wildcards, look-alike letters), strikes then mute/kick, spam detection, timed mutes, searchable 30-day chat log (Chat tab). Rust shows messages before RustDeck sees them, so the filter acts afterwards. Mutes use `mutechat`/`unmutechat` (to verify on a real server). |
 
 **Tier 4: reach**
 

@@ -96,7 +96,8 @@ function ModerationCard({ profile, role, onChange }: { profile: PlayerProfile; r
 
 export function PlayerProfileView({ steamId, role, onBack }: { steamId: string; role: UserRole; onBack: () => void }) {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
-  const [dialog, setDialog] = useState<'kick' | 'ban' | null>(null);
+  const [dialog, setDialog] = useState<'kick' | 'ban' | 'mute' | null>(null);
+  const [muteMinutes, setMuteMinutes] = useState(60);
   const [reason, setReason] = useState('');
   const [hours, setHours] = useState(0);
   const [combat, setCombat] = useState<string | null>(null);
@@ -132,6 +133,7 @@ export function PlayerProfileView({ steamId, role, onBack }: { steamId: string; 
             {p.role && <Badge tone={p.role === 'owner' ? 'warn' : 'info'}>{p.role === 'owner' ? 'Owner' : 'Moderator'}</Badge>}
             {p.ban && <Badge tone="bad">Banned{p.ban.until ? ` until ${when(p.ban.until)}` : ''}</Badge>}
             {p.warnings > 0 && <Badge tone="warn">{p.warnings} warning{p.warnings === 1 ? '' : 's'}</Badge>}
+            {p.mute && <Badge tone="warn">Muted{p.mute.until ? ` until ${when(p.mute.until)}` : ''}</Badge>}
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <CopyText text={p.steamId} />
@@ -148,8 +150,14 @@ export function PlayerProfileView({ steamId, role, onBack }: { steamId: string; 
               <Button disabled={act.busy} onClick={() => void act.run(async () => setCombat((await api.combatlog(p.steamId)).text))}>
                 Combat log
               </Button>
+              {!p.mute && <Button onClick={() => setDialog('mute')}>Mute</Button>}
               <Button onClick={() => setDialog('kick')}>Kick</Button>
             </>
+          )}
+          {p.mute && (
+            <Button disabled={act.busy} onClick={() => void act.run(() => api.unmute(p.steamId)).then(reload)} title={p.mute.reason}>
+              Unmute
+            </Button>
           )}
           {p.ban ? (
             <Button disabled={act.busy} onClick={() => void act.run(() => api.unban(p.steamId)).then(reload)}>
@@ -277,9 +285,24 @@ export function PlayerProfileView({ steamId, role, onBack }: { steamId: string; 
       )}
 
       {dialog && (
-        <Modal title={`${dialog === 'kick' ? 'Kick' : 'Ban'} ${p.name}`} onClose={() => setDialog(null)}>
+        <Modal title={`${dialog === 'kick' ? 'Kick' : dialog === 'mute' ? 'Mute' : 'Ban'} ${p.name}`} onClose={() => setDialog(null)}>
           <div className="space-y-4 text-sm">
-            <TextInput autoFocus value={reason} maxLength={120} onChange={(e) => setReason(e.target.value)} placeholder="Reason (shown to the player)" />
+            <TextInput
+              autoFocus
+              value={reason}
+              maxLength={120}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={dialog === 'mute' ? 'Reason (for staff)' : 'Reason (shown to the player)'}
+            />
+            {dialog === 'mute' && (
+              <select value={muteMinutes} onChange={(e) => setMuteMinutes(Number(e.target.value))} className="w-full rounded-lg border border-neutral-800 bg-neutral-950 px-3 py-2">
+                {[10, 60, 1440, 10080, 0].map((m) => (
+                  <option key={m} value={m}>
+                    {m === 0 ? 'Until unmuted' : m < 60 ? `${m} minutes` : m === 60 ? '1 hour' : m === 1440 ? '1 day' : '1 week'}
+                  </option>
+                ))}
+              </select>
+            )}
             {dialog === 'ban' && (
               <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="w-full rounded-lg border border-neutral-800 bg-neutral-950 px-3 py-2">
                 {[0, 1, 24, 72, 168, 720].map((h) => (
@@ -296,7 +319,13 @@ export function PlayerProfileView({ steamId, role, onBack }: { steamId: string; 
                 disabled={act.busy}
                 onClick={() =>
                   void act
-                    .run(() => (dialog === 'kick' ? api.kick(p.steamId, reason) : api.ban(p.steamId, reason, hours, p.name)))
+                    .run(() =>
+                      dialog === 'kick'
+                        ? api.kick(p.steamId, reason)
+                        : dialog === 'mute'
+                          ? api.mute(p.steamId, muteMinutes, reason)
+                          : api.ban(p.steamId, reason, hours, p.name),
+                    )
                     .then((ok) => {
                       if (ok) {
                         setDialog(null);
@@ -306,7 +335,7 @@ export function PlayerProfileView({ steamId, role, onBack }: { steamId: string; 
                     })
                 }
               >
-                {dialog === 'kick' ? 'Kick' : 'Ban'}
+                {dialog === 'kick' ? 'Kick' : dialog === 'mute' ? 'Mute' : 'Ban'}
               </Button>
             </div>
             <ErrorBox message={act.error} />

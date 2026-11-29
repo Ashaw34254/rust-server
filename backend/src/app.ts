@@ -31,6 +31,7 @@ import { audit, readAudit } from './audit.js';
 import { discordBot } from './discordBot.js';
 import { downloadRemote, listRemote, offsiteState, queueUpload, testOffsite } from './offsite.js';
 import { closeReport, reportsView } from './reports.js';
+import { chatModConfig, listMutes, mute, muteFor, unmute, updateChatModConfig } from './chatmod.js';
 import { currentMap, generateMap, lookupMap, setNextMap } from './maps.js';
 import { errorMessage, HttpError } from './errors.js';
 import { installedBuildId, isServerInstalled, jobs, startInstallJob } from './installer.js';
@@ -94,7 +95,7 @@ import {
   setUserPermission,
   userDetail,
 } from './perms.js';
-import { metricsFor, recentOps, sessionsFor, uniquePlayersPerDay, type Range } from './history.js';
+import { metricsFor, recentOps, searchChat, sessionsFor, uniquePlayersPerDay, type Range } from './history.js';
 import { listDrives, MIN_FREE_GB, prepareHome } from './setup.js';
 import { stats } from './stats.js';
 import { lanAddresses, systemInfo } from './system.js';
@@ -241,6 +242,8 @@ function requiredRole(method: string, url: string): Role {
     '/api/players/ban',
     '/api/players/unban',
     '/api/players/check',
+    '/api/chat/mute',
+    '/api/chat/unmute',
     '/api/ops/announce',
     '/api/auth/logout',
     '/api/auth/me/password',
@@ -748,6 +751,31 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
   app.get('/api/config/raw', async () => rawConfig());
   app.put('/api/config/raw', async (req) => saveRawConfig((req.body as { text?: unknown })?.text));
 
+  // ----- chat: search, mutes, filter settings -----
+  app.get<{ Querystring: { q?: string; steamId?: string; channel?: string; before?: string; limit?: string } }>('/api/chat', async (req) => {
+    const q = req.query;
+    const steamId = q.steamId && /^7656119\d{10}$/.test(q.steamId) ? q.steamId : undefined;
+    return searchChat({
+      text: q.q?.slice(0, 100) || undefined,
+      steamId,
+      channel: q.channel === 'Global' || q.channel === 'Team' ? q.channel : undefined,
+      before: Number(q.before) || undefined,
+      limit: Number(q.limit) || 200,
+    });
+  });
+  app.get('/api/chat/mutes', async () => listMutes());
+  app.post('/api/chat/mute', async (req) => {
+    const b = (req.body ?? {}) as { steamId?: unknown; minutes?: unknown; reason?: unknown };
+    await mute(b.steamId, b.minutes, b.reason, req.user!.username);
+    return { ok: true };
+  });
+  app.post('/api/chat/unmute', async (req) => {
+    await unmute((req.body as { steamId?: unknown })?.steamId, req.user!.username);
+    return { ok: true };
+  });
+  app.get('/api/chatmod', async () => chatModConfig());
+  app.put('/api/chatmod', async (req) => updateChatModConfig(req.body));
+
   // ----- F7 reports -----
   app.get<{ Querystring: { all?: string } }>('/api/reports', async (req) => reportsView(req.query.all === '1'));
   app.post<IdParams>('/api/reports/:id/close', async (req) => {
@@ -769,15 +797,15 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
 
   // ----- player profile -----
   type SteamParams = { Params: { steamId: string } };
-  app.get<SteamParams>('/api/players/:steamId/profile', async (req) => playerProfile(req.params.steamId));
+  app.get<SteamParams>('/api/players/:steamId/profile', async (req) => ({ ...playerProfile(req.params.steamId), mute: muteFor(req.params.steamId) }));
   app.post<SteamParams>('/api/players/:steamId/notes', async (req) => {
     const b = (req.body ?? {}) as { kind?: unknown; text?: unknown };
     addStaffNote(req.params.steamId, b.kind, b.text, req.user!.username);
-    return playerProfile(req.params.steamId);
+    return { ...playerProfile(req.params.steamId), mute: muteFor(req.params.steamId) };
   });
   app.delete<{ Params: { steamId: string; id: string } }>('/api/players/:steamId/notes/:id', async (req) => {
     removeStaffNote(req.params.steamId, req.params.id);
-    return playerProfile(req.params.steamId);
+    return { ...playerProfile(req.params.steamId), mute: muteFor(req.params.steamId) };
   });
 
   // ----- Oxide/Carbon permissions (server must be online) -----

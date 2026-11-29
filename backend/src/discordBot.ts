@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import WebSocket from 'ws';
 import { plain } from './alerts.js';
 import { audit } from './audit.js';
+import { chatModConfig, filteredWord } from './chatmod.js';
 import { errorMessage } from './errors.js';
 import { integrations, save as saveIntegrations } from './integrations.js';
 import { log } from './logs.js';
@@ -509,6 +510,11 @@ class DiscordBot extends EventEmitter {
     if (!text) return;
     const name = (m.member?.nick ?? m.author.global_name ?? m.author.username).replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 24) || 'someone';
     if (server.state !== 'online' || !rcon.connected) return;
+    // The game's chat filter applies to Discord too: those messages stay in Discord.
+    if (chatModConfig().enabled && filteredWord(`${name} ${text}`)) {
+      log('rustdeck', `Chat filter: not sending a Discord message from ${name} to the game.`);
+      return;
+    }
     rcon.send(`say [Discord] ${name}: ${text}`);
     log('chat', `[Discord] ${name}: ${text}`);
   }

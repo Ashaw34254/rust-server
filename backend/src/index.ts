@@ -1,6 +1,7 @@
 import { loadAccess } from './access.js';
 import { applyRemote, buildApp } from './app.js';
 import { setOnlineProvider } from './banlists.js';
+import { checkMessage } from './chatmod.js';
 import { discordBot } from './discordBot.js';
 import './offsite.js'; // uploads each new backup off-site when set up
 import { errorMessage } from './errors.js';
@@ -69,8 +70,10 @@ rcon.on('broadcast', (b: RconBroadcast) => {
     log('chat', `[${channel}] ${c.Username ?? 'Unknown'}: ${c.Message ?? ''}`);
     // Kept per player for their profile page (30 days).
     addChat(String(c.UserId ?? ''), c.Username ?? 'Unknown', channel, c.Message ?? '');
+    // The chat filter: strikes, mutes, kicks. Filtered messages aren't copied to Discord.
+    const filtered = checkMessage(String(c.UserId ?? ''), c.Username ?? 'Unknown', c.Message ?? '');
     // Global chat from real players goes to the Discord chat channel (team chat stays private).
-    if (channel === 'Global' && /^7656119\d{10}$/.test(String(c.UserId ?? ''))) discordBot.relayGameChat(c.Username ?? 'Unknown', c.Message ?? '');
+    if (!filtered && channel === 'Global' && /^7656119\d{10}$/.test(String(c.UserId ?? ''))) discordBot.relayGameChat(c.Username ?? 'Unknown', c.Message ?? '');
   } catch {
     log('chat', b.message);
   }

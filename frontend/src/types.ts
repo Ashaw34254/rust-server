@@ -241,6 +241,36 @@ export interface PlayerProfile {
   notes: PlayerNote[];
   warnings: number;
   reports: PlayerReport[];
+  mute: Omit<MuteInfo, 'steamId'> | null;
+}
+
+export interface MuteInfo {
+  steamId: string;
+  name: string;
+  until: number | null;
+  reason: string;
+  by: string;
+  at: number;
+}
+
+export interface ChatLine {
+  ts: number;
+  steamId: string;
+  name: string;
+  channel: string;
+  message: string;
+}
+
+export interface ChatModConfig {
+  enabled: boolean;
+  words: string[];
+  action: 'log' | 'mute' | 'kick';
+  muteMinutes: number;
+  strikes: number;
+  strikeWindowMinutes: number;
+  spam: { enabled: boolean; repeats: number; seconds: number };
+  announce: boolean;
+  exemptStaff: boolean;
 }
 
 export interface PlayerReport {

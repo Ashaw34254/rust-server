@@ -44,6 +44,7 @@ are kept, and a running Rust server keeps running. **Uninstalling:** run
 - **Players**: kick, ban (permanent or timed), unban, owners/moderators, and a searchable history of everyone who has joined.
   Bans and admins can be managed even while the server is off.
 - **Console**: live server log, chat, and a command box
+- **Chat**: search 30 days of chat, mute and unmute, and a chat filter (filtered words and spam lead to a mute or kick)
 - **Map**: the current map and previews of new seeds through RustMaps (free API key). Pick a previewed map and the next wipe uses it
 - **Security**:
   - F7 reports inbox: what players reported, who else reported the same person, close/reopen

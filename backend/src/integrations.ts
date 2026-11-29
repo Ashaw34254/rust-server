@@ -13,6 +13,7 @@ export const ALERT_EVENTS = {
   antihack: 'AntiHack kicked or flagged a player',
   bans: 'A player was banned or unbanned',
   reports: 'A player sent an F7 report',
+  chat: 'The chat filter muted or kicked someone, or staff muted someone',
   crash: 'The server crashed or went offline unexpectedly',
   online: 'The server came online',
   maintenance: 'Wipes, updates and restarts finished (or failed)',
@@ -88,7 +89,7 @@ const defaults = (): Integrations => ({
   announceWipes: true,
   offsite: { enabled: false, endpoint: null, region: 'auto', bucket: null, prefix: 'rustdeck/', accessKeyId: null, secretAccessKey: null, keep: 30, uploadManual: true },
   bot: { token: null, chatChannelId: null, statusChannelId: null, statusMessageId: null, modRoleId: null, adminRoleId: null, bridgeChat: true },
-  alerts: { suspicious: true, antihack: true, bans: true, reports: true, crash: true, online: false, maintenance: true, performance: true, backupFailed: true },
+  alerts: { suspicious: true, antihack: true, bans: true, reports: true, chat: true, crash: true, online: false, maintenance: true, performance: true, backupFailed: true },
   screening: { gameBanDays: 365, newAccountDays: 30, flagVac: true, flagPrivateProfile: false },
 });
 

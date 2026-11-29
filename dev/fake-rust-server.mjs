@@ -187,8 +187,9 @@ function handle(cmd) {
     case 'server.bansserverfailuremode':
       return `server.bansServerFailureMode: "${rest[0] ?? '0'}"`;
     case 'fake.join':
-      joinQueue.push({ id: rest[0], name: rest[1] ?? 'Tester', joined: Date.now() });
-      return 'queued';
+      // Joins right away (after the ban check) and never leaves on its own, so tests can rely on it.
+      void admit({ id: rest[0], name: rest[1] ?? 'Tester', joined: Date.now(), pinned: true });
+      return 'joining';
     // `fake.report <reporterId> <targetId> <type> <message…>`: an F7 report, as Rust sends it to RCON.
     case 'fake.report': {
       const [from, to, type, ...words] = rest;
@@ -199,6 +200,18 @@ function handle(cmd) {
     case 'fake.cheatreport': {
       const [from, to, ...words] = rest;
       log(`${nameOf(from)}[${from}] reported ${to}: ${words.join(' ')}`);
+      return 'ok';
+    }
+    case 'mutechat':
+      log(`[FAKE] chat muted: ${rest[0]}`);
+      return `Muted ${nameOf(rest[0])}`;
+    case 'unmutechat':
+      log(`[FAKE] chat unmuted: ${rest[0]}`);
+      return `Unmuted ${nameOf(rest[0])}`;
+    // `fake.chat <steamid> <message…>`: that player says something in global chat.
+    case 'fake.chat': {
+      const [id, ...words] = rest;
+      broadcast('Chat', JSON.stringify({ Channel: 0, Message: words.join(' '), UserId: id, Username: nameOf(id) }));
       return 'ok';
     }
     case 'combatlog':
@@ -291,7 +304,6 @@ function handle(cmd) {
   }
 }
 
-const joinQueue = [];
 
 /** Like Rust: ask the centralized ban endpoint (if set) before letting someone in. */
 async function admit(p) {
@@ -333,14 +345,13 @@ function startRcon() {
 
   // Players come and go, and sometimes chat.
   setInterval(() => {
-    if (players.length < names.length && Math.random() < 0.6) {
+    if (players.filter((p) => !p.pinned).length < names.length && Math.random() < 0.6) {
       const name = names.find((n) => !players.some((p) => p.name === n));
-      // Tests can make a specific SteamID join next with `fake.join <steamid> <name>`.
-      const forced = joinQueue.shift();
-      const p = forced ?? { id: String(76561198000000000n + BigInt(Math.floor(Math.random() * 1e9))), name, joined: Date.now() };
-      void admit(p);
-    } else if (players.length && Math.random() < 0.3) {
-      const p = players.splice(Math.floor(Math.random() * players.length), 1)[0];
+      void admit({ id: String(76561198000000000n + BigInt(Math.floor(Math.random() * 1e9))), name, joined: Date.now() });
+    } else if (players.some((p) => !p.pinned) && Math.random() < 0.3) {
+      const leavers = players.filter((p) => !p.pinned);
+      const p = leavers[Math.floor(Math.random() * leavers.length)];
+      players.splice(players.indexOf(p), 1);
       log(`${p.name}[${p.id}] disconnecting: disconnect`);
     }
     if (players.length && Math.random() < 0.5) {
