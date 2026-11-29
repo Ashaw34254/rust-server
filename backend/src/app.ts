@@ -30,6 +30,9 @@ import {
   setBootTask,
   steamListing,
 } from './network.js';
+import { backupPath, deleteBackup, listBackups, restoreBackup } from './backups.js';
+import { backupOp, ops, restartOp, updateOp, wipeOp } from './ops.js';
+import { createTask, deleteTask, listTasks, runTaskNow, updateTask } from './schedule.js';
 import { activeFramework, applyFramework, frameworkInSync, frameworkJob, frameworkStatus, startServer } from './mods.js';
 import { homeFromEnv, paths, setHome } from './paths.js';
 import { ban, kick, playerOverview, setRole, unban } from './players.js';
