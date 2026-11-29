@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { alert } from './alerts.js';
 import { errorMessage, HttpError } from './errors.js';
 import { isServerInstalled, jobs } from './installer.js';
 import { log } from './logs.js';
@@ -192,8 +193,10 @@ export class ServerManager extends EventEmitter {
   private markOnline(): void {
     if (this.state !== 'starting' || !this.run) return;
     this.setState('online');
+    rcon.reconnectNow();
     stats.start(this.run.pid);
     log('rustdeck', `Server is online. Players can join with: client.connect <your-ip>:${getSettings().port}`);
+    alert('online', { title: 'Server online', description: `${getSettings().hostname} is up and accepting players.`, tone: 'good' });
   }
 
   private clearRestartTimer(): void {
@@ -236,6 +239,11 @@ export class ServerManager extends EventEmitter {
       }
 
       log('rustdeck', `The server stopped unexpectedly${code !== null ? ` (exit code ${code})` : ''}.`);
+      alert('crash', {
+        title: 'Server crashed',
+        description: `The Rust server stopped unexpectedly${code !== null ? ` (exit code ${code})` : ''}.${getSettings().autoRestart ? ' RustDeck will try to restart it.' : ''}`,
+        tone: 'bad',
+      });
       this.setState('crashed');
       this.scheduleCrashRestart();
     } finally {

@@ -117,7 +117,7 @@ export function CopyText({ text, className = '' }: { text: string; className?: s
 export function Card({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
   return (
     <section className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-5">
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-400">{title}</h2>
         {actions}
       </div>

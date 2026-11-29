@@ -5,27 +5,38 @@ An easy dashboard for installing and running a Rust dedicated server, built for 
 
 ## Put it on a Windows Server VPS
 
-1. Connect to the VPS with **Remote Desktop**.
-2. Install **Node.js 22 or newer** (LTS) from nodejs.org.
-3. Copy this project folder onto the VPS (or `git clone` it), then open **PowerShell as Administrator** in it:
+1. Build the release on your PC with `npm run package`. This makes `release/RustDeck-<version>-win-x64.zip` (about 41 MB, Node.js included).
+2. Copy the zip to the VPS over **Remote Desktop** and unzip it.
+3. Open **PowerShell as Administrator** in the unzipped `RustDeck` folder and run:
+
    ```powershell
-   npm install
-   npm run build
-   npm start
+   powershell -ExecutionPolicy Bypass -File .\install.ps1
    ```
-4. In the VPS's browser, open **http://localhost:8080**. The setup wizard walks you through:
+
+   This installs to `C:\Program Files\RustDeck`, starts RustDeck now and at every boot (restarting it if it
+   ever stops), adds a desktop shortcut, and opens **http://localhost:8080**.
+4. The setup wizard walks you through:
    1. **Location**: picks a drive with enough space (20 GB or more)
    2. **Download**: SteamCMD and the Rust server
    3. **Server**: name, size, map, PvP/PvE
    4. **Mods**: vanilla, Oxide or Carbon (installed for you, and reinstalled after every Rust update)
    5. **Network**: one click to open the Windows Firewall, plus which ports to open in your VPS provider's firewall
-   6. **Remote access**: set an admin password and turn on the HTTPS dashboard
-   7. **Launch**: start the server, auto-start, and start RustDeck when Windows boots
+   6. **Remote access**: create your owner account and turn on the HTTPS dashboard
+   7. **Launch**: start the server and turn on auto-start
 5. From then on, manage everything from your own computer at **https://YOUR-VPS-IP:8443**.
    The first time, your browser warns about the self-made certificate. Check that the fingerprint matches
-   the one shown in the dashboard, then continue.
+   the one shown in the dashboard, then continue. Add your moderators under **Settings → Team**.
 
-Running PowerShell **as Administrator** lets RustDeck change the firewall and add the boot task without extra prompts.
+**Upgrading:** unzip the new release and run `install.ps1` again. Settings, accounts, server files and backups
+are kept, and a running Rust server keeps running. **Uninstalling:** run
+`C:\Program Files\RustDeck\uninstall.ps1`. Your server files and backups are left in place.
+
+| What | Where |
+|---|---|
+| Program | `C:\Program Files\RustDeck` |
+| Accounts, certificate, keys, RustDeck log | `C:\ProgramData\RustDeck` (`rustdeck.log`) |
+| Rust server, saves, backups | the data folder chosen in the wizard |
+| Port | `PORT=` in `C:\Program Files\RustDeck\.env` (or `install.ps1 -Port 8090`) |
 
 ## Dashboard tabs
 
@@ -33,6 +44,11 @@ Running PowerShell **as Administrator** lets RustDeck change the firewall and ad
 - **Players**: kick, ban (permanent or timed), unban, owners/moderators, and a searchable history of everyone who has joined.
   Bans and admins can be managed even while the server is off.
 - **Console**: live server log, chat, and a command box
+- **Security**:
+  - Flagged players: Steam game/VAC bans and account age, ban-list hits, AntiHack violations, with combat log review
+  - Shared ban lists through Rust's official centralized-ban check: your other RustDeck servers via a private pinned link, Server Armour or any Rust-format URL, JSON list URLs, and bans.cfg/CSV/JSON imports
+  - Steam Web API key and Discord alerts
+- **Schedule / Backups**: restarts, wipes (including automatic force-wipe day), update checks, backups and restores
 - **Plugins**: switch between Vanilla, Oxide and Carbon; upload `.cs` plugins or install them from uMod
   (checksum-verified); enable/disable, reload, edit configs, check for updates
 - **Settings**: server options, firewall, login and remote access
@@ -40,15 +56,24 @@ Running PowerShell **as Administrator** lets RustDeck change the firewall and ad
 ## Security
 
 - The dashboard on port 8080 only accepts connections from the VPS itself.
-- The remote dashboard is HTTPS-only and needs the admin password. Wrong passwords lock out an address for 15 minutes after 5 tries.
-- Sessions are signed cookies (HttpOnly, Secure, SameSite=Strict). "Sign out everywhere" and password changes end every session.
+- Team accounts with roles:
+  - **Owner**: everything
+  - **Admin**: runs the server, but can't manage accounts, remote access or Steam/Discord keys
+  - **Moderator**: watches the server, kicks/bans/unbans and makes announcements; can't use the console, settings or see the RCON password
+- Every change is recorded in the activity log, along with who made it.
+- The remote dashboard is HTTPS-only and needs a sign-in. 5 failed sign-ins lock out an address for 15 minutes.
+- Sessions are signed cookies (HttpOnly, Secure, SameSite=Strict). A password or role change, or "sign out on all devices", ends that user's sessions.
+- Ban-list share links carry the sharing server's certificate fingerprint. The token is only sent after that fingerprint checks out.
 - RCON only listens on 127.0.0.1 and is never exposed.
 - Machine-wide config (login hash, certificate, data folder choice) lives in `C:\ProgramData\RustDeck`.
 
 ## Development
 
 ```powershell
+npm install
 npm run dev          # API on :8080, dashboard with hot reload on :5173
+npm run build        # production build (npm start runs it)
+npm run package      # release zip in release/
 ```
 `RUSTDECK_DEV_FAKE_SERVER=1` swaps in [dev/fake-rust-server.mjs](dev/fake-rust-server.mjs), a pretend Rust server
 that speaks WebRCON. Use it to work on the dashboard without the 10 GB download. `RUSTDECK_HOME` and

@@ -1,41 +1,61 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import { MyAccountPanel, RoleBadge } from './components/Team';
+import { BackupsPage } from './pages/Backups';
 import { ConsolePage } from './pages/Console';
 import { LoginPage } from './pages/Login';
 import { OverviewPage } from './pages/Overview';
 import { PlayersPage } from './pages/Players';
 import { PluginsPage } from './pages/Plugins';
+import { OpBanner, SchedulePage } from './pages/Schedule';
+import { SecurityPage } from './pages/Security';
 import { SettingsPage } from './pages/Settings';
 import { SetupWizard } from './pages/Setup';
-import type { AuthState } from './types';
-import { StatePill } from './ui';
+import { ROLE_RANK, type AuthState, type UserRole } from './types';
+import { Card, StatePill } from './ui';
 import { useLive } from './useLive';
 
-const tabs = ['Overview', 'Players', 'Console', 'Plugins', 'Settings'] as const;
-type Tab = (typeof tabs)[number];
+/** Tabs and the lowest role that sees each. Moderators get "Account" instead of Settings. */
+const TABS: { id: string; min: UserRole }[] = [
+  { id: 'Overview', min: 'moderator' },
+  { id: 'Players', min: 'moderator' },
+  { id: 'Security', min: 'moderator' },
+  { id: 'Console', min: 'moderator' },
+  { id: 'Plugins', min: 'admin' },
+  { id: 'Schedule', min: 'admin' },
+  { id: 'Backups', min: 'admin' },
+  { id: 'Settings', min: 'admin' },
+  { id: 'Account', min: 'moderator' },
+];
 
 function Splash({ text }: { text: string }) {
-  return <p className="grid min-h-screen place-items-center text-neutral-400">{text}</p>;
+  return <p className="grid min-h-screen place-items-center px-4 text-center text-neutral-400">{text}</p>;
 }
 
 function Logo() {
   return (
-    <div className="flex items-center gap-2 text-lg font-bold">
+    <div className="flex shrink-0 items-center gap-2 text-lg font-bold">
       <span className="grid h-8 w-8 place-items-center rounded-lg bg-rust-500 text-white">R</span>
-      RustDeck
+      <span className="hidden sm:inline">RustDeck</span>
     </div>
   );
 }
 
 function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () => void }) {
   const { status, logs, stats, history, connected } = useLive();
-  const [tab, setTab] = useState<Tab>('Overview');
+  const [tab, setTab] = useState(() => sessionStorage.getItem('rustdeck.tab') ?? 'Overview');
+  const user = auth.user ?? { username: 'local', role: 'owner' as UserRole };
+  const role = user.role;
+  const tabs = TABS.filter((t) => ROLE_RANK[role] >= ROLE_RANK[t.min] && !(t.id === 'Account' && ROLE_RANK[role] >= ROLE_RANK.admin));
+  const current = tabs.some((t) => t.id === tab) ? tab : 'Overview';
+  const go = (t: string) => {
+    setTab(t);
+    sessionStorage.setItem('rustdeck.tab', t);
+    window.scrollTo(0, 0);
+  };
 
   const signOut = auth.passwordSet ? (
-    <button
-      onClick={() => void api.logout().finally(onAuthChange)}
-      className="rounded-lg px-3 py-1.5 text-sm text-neutral-400 hover:text-white"
-    >
+    <button onClick={() => void api.logout().finally(onAuthChange)} className="shrink-0 rounded-lg px-2 py-1.5 text-sm text-neutral-400 hover:text-white">
       Sign out
     </button>
   ) : null;
@@ -43,10 +63,11 @@ function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () =
   if (!status) return <Splash text="Connecting to RustDeck…" />;
 
   if (!status.setupComplete) {
+    if (role !== 'owner') return <Splash text="The server owner hasn't finished setting up RustDeck yet." />;
     return (
       <div className="min-h-screen">
         <header className="border-b border-neutral-800 bg-neutral-900/80">
-          <div className="mx-auto flex max-w-4xl items-center gap-4 px-6 py-3">
+          <div className="mx-auto flex max-w-4xl items-center gap-4 px-4 py-3 sm:px-6">
             <Logo />
             <span className="text-sm text-neutral-500">Setup</span>
             <div className="ml-auto">{signOut}</div>
@@ -59,40 +80,59 @@ function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () =
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-neutral-800 bg-neutral-900/80">
-        <div className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-3">
+      <header className="sticky top-0 z-40 border-b border-neutral-800 bg-neutral-900/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5 sm:px-6">
           <Logo />
-          <nav className="flex gap-1">
-            {tabs.map((t) => (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                className={`rounded-lg px-3 py-1.5 text-sm ${tab === t ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'}`}
-              >
-                {t}
-              </button>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-3">
-            {!connected && <span className="text-sm text-red-400">Reconnecting…</span>}
+          <div className="ml-auto flex items-center gap-2">
+            {!connected && <span className="text-xs text-red-400">Reconnecting…</span>}
             <StatePill state={status.server.state} />
+            {auth.user && (
+              <span className="hidden items-center gap-2 text-sm text-neutral-400 md:flex">
+                {auth.user.username} <RoleBadge role={role} />
+              </span>
+            )}
             {signOut}
           </div>
         </div>
+        {/* Scrolls sideways on narrow screens instead of wrapping. */}
+        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-3 pb-2 sm:px-5" aria-label="Sections">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => go(t.id)}
+              aria-current={current === t.id ? 'page' : undefined}
+              className={`shrink-0 rounded-lg px-3 py-1.5 text-sm ${current === t.id ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'}`}
+            >
+              {t.id}
+            </button>
+          ))}
+        </nav>
       </header>
+      <OpBanner status={status} />
 
-      <main className="mx-auto max-w-6xl px-6 py-6">
-        {tab === 'Overview' ? (
-          <OverviewPage status={status} logs={logs} stats={stats} history={history} onOpenConsole={() => setTab('Console')} />
-        ) : tab === 'Players' ? (
-          <PlayersPage />
-        ) : tab === 'Console' ? (
-          <ConsolePage logs={logs} status={status} />
-        ) : tab === 'Plugins' ? (
+      <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-6">
+        {current === 'Overview' ? (
+          <OverviewPage status={status} logs={logs} stats={stats} history={history} onOpenConsole={() => go('Console')} />
+        ) : current === 'Players' ? (
+          <PlayersPage role={role} />
+        ) : current === 'Security' ? (
+          <SecurityPage role={role} serverOnline={status.server.state === 'online'} />
+        ) : current === 'Console' ? (
+          <ConsolePage logs={logs} status={status} canSend={ROLE_RANK[role] >= ROLE_RANK.admin} />
+        ) : current === 'Plugins' ? (
           <PluginsPage status={status} />
+        ) : current === 'Schedule' ? (
+          <SchedulePage status={status} />
+        ) : current === 'Backups' ? (
+          <BackupsPage status={status} />
+        ) : current === 'Settings' ? (
+          <SettingsPage status={status} onAuthChange={onAuthChange} user={user} />
         ) : (
-          <SettingsPage status={status} onAuthChange={onAuthChange} />
+          <Card title="My account">
+            <MyAccountPanel username={user.username} role={role} onAuthChange={onAuthChange} />
+          </Card>
         )}
+        <footer className="mt-10 pb-24 text-center text-xs text-neutral-600">RustDeck {status.version}</footer>
       </main>
     </div>
   );
@@ -120,6 +160,6 @@ export function App() {
 
   if (!auth) return <Splash text={error ?? 'Connecting to RustDeck…'} />;
   if (auth.passwordSet && !auth.loggedIn) return <LoginPage onLoggedIn={refresh} />;
-  // Remount the dashboard when sign-in state changes, so the WebSocket reconnects with the new cookie.
-  return <Dashboard key={String(auth.loggedIn)} auth={auth} onAuthChange={refresh} />;
+  // Remount the dashboard when the signed-in user changes, so the WebSocket reconnects with the new cookie.
+  return <Dashboard key={`${auth.loggedIn}:${auth.user?.username ?? ''}`} auth={auth} onAuthChange={refresh} />;
 }

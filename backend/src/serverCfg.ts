@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { banEndpointConvars } from './banlists.js';
 import path from 'node:path';
 import { paths } from './paths.js';
 import type { Settings } from './settings.js';
@@ -71,5 +72,7 @@ export function buildLaunchArgs(s: Settings, logFile: string): string[] {
     s.rconPassword,
     '+app.port',
     String(s.appPort),
+    // Shared ban lists: Rust asks RustDeck about each joining player (only if a list is on).
+    ...banEndpointConvars(),
   ];
 }

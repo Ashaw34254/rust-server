@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import { alert } from './alerts.js';
 import { createBackup } from './backups.js';
 import { errorMessage, HttpError } from './errors.js';
 import { installedBuildId, jobs, latestBuildId, runJob, updateServerFiles } from './installer.js';
@@ -119,12 +120,16 @@ class Operations extends EventEmitter {
         const message = (await fn(this.ctx())) || 'Done.';
         this.last = { label, ok: true, message, at: Date.now() };
         log('rustdeck', `${label} finished. ${message}`);
+        if (label !== 'Backup') alert('maintenance', { title: `${label} finished`, description: message, tone: 'good' });
       } catch (err) {
         const cancelled = err instanceof Cancelled;
         const message = cancelled ? 'Cancelled.' : errorMessage(err);
         this.last = { label, ok: cancelled, message, at: Date.now() };
         log('rustdeck', `${label} ${cancelled ? 'was cancelled' : `failed: ${message}`}`);
-        if (!cancelled) throw err;
+        if (!cancelled) {
+          alert(label === 'Backup' ? 'backupFailed' : 'maintenance', { title: `${label} failed`, description: message, tone: 'bad' });
+          throw err;
+        }
       } finally {
         this.current = null;
         this.cancelRequested = false;
@@ -185,7 +190,7 @@ export function restartOp(warnMinutes: number, label = 'Restart') {
     ctx.phase('Stopping the server');
     await server.stop();
     ctx.phase('Starting the server');
-    startServer();
+    await startServer();
     return 'The server is starting again.';
   });
 }
@@ -238,7 +243,7 @@ export function wipeOp(opts: WipeOptions, label?: string) {
     if (opts.newSeed) updateSettings({ seed: Math.floor(Math.random() * 2147483646) + 1 });
     if (wasRunning) {
       ctx.phase('Starting the server');
-      startServer();
+      await startServer();
     }
     return `Removed ${removed.length} file${removed.length === 1 ? '' : 's'}${opts.newSeed ? `, new seed ${getSettings().seed}` : ''}.${wasRunning ? ' The server is generating the new map.' : ''}`;
   });
@@ -262,7 +267,7 @@ export function updateOp(warnMinutes: number, label = 'Update check') {
     await createBackup('pre-update').catch(() => {});
     ctx.phase('Updating Rust');
     await updateGameFiles();
-    if (wasRunning) startServer();
+    if (wasRunning) await startServer();
     return `Updated from build ${installed ?? '?'} to ${latest}.`;
   });
 }
@@ -270,6 +275,7 @@ export function updateOp(warnMinutes: number, label = 'Update check') {
 export function announceOp(message: string) {
   if (!message.trim()) throw new HttpError(400, 'Enter a message.');
   if (server.state !== 'online') throw new HttpError(409, 'The server is offline.');
+  if (!rcon.connected) throw new HttpError(409, 'Still connecting to the server console. Try again in a few seconds.');
   say(message.trim().slice(0, 300));
 }
 

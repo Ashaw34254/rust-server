@@ -1,6 +1,46 @@
 export type ServerState = 'stopped' | 'starting' | 'online' | 'stopping' | 'crashed';
 export type Framework = 'vanilla' | 'oxide' | 'carbon';
 
+export interface OpState {
+  label: string;
+  phase: string;
+  actionAt: number | null;
+  cancellable: boolean;
+  startedAt: number;
+}
+
+export interface BackupInfo {
+  name: string;
+  reason: 'manual' | 'scheduled' | 'pre-wipe' | 'pre-update' | 'pre-restore';
+  createdAt: number;
+  size: number;
+}
+
+export type TaskWhen =
+  | { kind: 'daily'; time: string; days: number[] }
+  | { kind: 'interval'; hours: number }
+  | { kind: 'forcewipe' };
+
+export type TaskAction =
+  | { type: 'restart'; warnMinutes: number }
+  | { type: 'backup' }
+  | { type: 'wipe'; blueprints: boolean; newSeed: boolean; warnMinutes: number; update: boolean }
+  | { type: 'update'; warnMinutes: number }
+  | { type: 'say'; message: string }
+  | { type: 'command'; command: string };
+
+export interface Task {
+  id: string;
+  name: string;
+  enabled: boolean;
+  when: TaskWhen;
+  action: TaskAction;
+  createdAt: number;
+  lastRun: number | null;
+  lastResult: { ok: boolean; message: string; at: number } | null;
+  nextRun: number | null;
+}
+
 export interface ModsStatus {
   desired: Framework;
   active: Framework | 'mixed';
@@ -47,6 +87,8 @@ export interface PlayersOverview {
     role: Role | null;
     firstSeen: number | null;
     sessions: number;
+    flags: string[];
+    steam: SteamSummary | null;
   }[];
   history: {
     steamId: string;
@@ -59,6 +101,8 @@ export interface PlayersOverview {
     tempBanUntil?: number;
     role: Role | null;
     banned: boolean;
+    flags: string[];
+    steam: SteamSummary | null;
   }[];
   bans: { steamId: string; name: string; reason: string; until: number | null }[];
   roles: { steamId: string; name: string; role: Role }[];
@@ -69,6 +113,7 @@ export interface Status {
   installed: boolean;
   buildId: string | null;
   home: string;
+  version: string;
   setupComplete: boolean;
   hostType: 'vps' | 'home';
   mods: { desired: Framework; active: Framework | 'mixed' | null };
@@ -79,7 +124,9 @@ export interface Status {
     lastExit: { code: number | null; at: number; crashed: boolean } | null;
     rconConnected: boolean;
   };
-  job: { kind: 'install' | 'update' | 'mods'; phase: string; progress: number | null; startedAt: number } | null;
+  op: OpState | null;
+  lastOp: { label: string; ok: boolean; message: string; at: number } | null;
+  job: { kind: 'install' | 'update' | 'mods' | 'backup'; phase: string; progress: number | null; startedAt: number } | null;
   jobError: string | null;
   connect: { lan: string[]; port: number };
 }
@@ -154,7 +201,70 @@ export interface Settings {
   modFramework: 'vanilla' | 'oxide' | 'carbon';
   hostType: 'vps' | 'home';
   autoStart: boolean;
+  backupKeep: number;
   setupComplete: boolean;
+}
+
+export type UserRole = 'owner' | 'admin' | 'moderator';
+export const ROLE_RANK: Record<UserRole, number> = { moderator: 1, admin: 2, owner: 3 };
+
+export interface TeamUser {
+  username: string;
+  role: UserRole;
+  createdAt: number;
+  lastLogin: number | null;
+}
+
+export interface SteamSummary {
+  gameBans: number;
+  vacBanned: boolean;
+  rustHours: number | null;
+  accountCreated: number | null;
+  visibility: 'public' | 'private';
+  checkedAt: number;
+}
+
+export interface FlaggedPlayer {
+  steamId: string;
+  name: string;
+  flags: string[];
+  steamError: string | null;
+  steam: (SteamSummary & { vacBans: number; daysSinceLastBan: number; communityBanned: boolean; profileUrl: string | null }) | null;
+  antihack: { count: number; last: number | null; recent: { ts: number; text: string }[] };
+}
+
+export interface BanSource {
+  id: string;
+  name: string;
+  type: 'rustdeck' | 'url' | 'file' | 'endpoint';
+  enabled: boolean;
+  url: string | null;
+  lastSync: number | null;
+  lastError: string | null;
+  count: number;
+}
+
+export interface BanListsInfo {
+  sources: BanSource[];
+  kickOnline: boolean;
+  totalBans: number;
+  share: { enabled: boolean; remoteOn: boolean; link: string | null; bansShared: number };
+}
+
+export interface IntegrationsInfo {
+  steamApiKey: string | null;
+  discordWebhook: string | null;
+  alerts: Record<string, boolean>;
+  alertLabels: Record<string, string>;
+  screening: { gameBanDays: number; newAccountDays: number; flagVac: boolean; flagPrivateProfile: boolean };
+}
+
+export interface AuditEntry {
+  ts: number;
+  user: string;
+  action: string;
+  ip: string;
+  ok: boolean;
 }
 
 export interface AuthState {
@@ -162,6 +272,7 @@ export interface AuthState {
   remoteEnabled: boolean;
   remotePort: number;
   loggedIn: boolean;
+  user: { username: string; role: UserRole } | null;
   /** This page was opened on the machine itself (http://localhost). */
   local: boolean;
 }

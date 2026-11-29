@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { NetworkPanel } from '../components/Network';
 import { RemoteAccessPanel } from '../components/RemoteAccess';
-import type { Settings, Status } from '../types';
+import { AuditPanel, MyAccountPanel, TeamPanel } from '../components/Team';
+import type { Settings, Status, UserRole } from '../types';
 import { Button, Card, Field, inputClass } from '../ui';
 
 const randomSeed = () => Math.floor(Math.random() * 2147483646) + 1;
@@ -11,7 +12,16 @@ const randomPassword = () => {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 };
 
-export function SettingsPage({ status, onAuthChange }: { status: Status; onAuthChange: () => void }) {
+export function SettingsPage({
+  status,
+  onAuthChange,
+  user,
+}: {
+  status: Status;
+  onAuthChange: () => void;
+  user: { username: string; role: UserRole };
+}) {
+  const isOwner = user.role === 'owner';
   const [form, setForm] = useState<Settings | null>(null);
   const [saved, setSaved] = useState<Settings | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -184,12 +194,28 @@ export function SettingsPage({ status, onAuthChange }: { status: Status; onAuthC
         <NetworkPanel key={form.hostType} hostType={form.hostType} />
       </Card>
 
-      <Card title="Login & remote dashboard">
-        <RemoteAccessPanel onAuthChange={onAuthChange} />
+      <Card title="My account">
+        <MyAccountPanel username={user.username} role={user.role} onAuthChange={onAuthChange} />
       </Card>
 
+      {isOwner && (
+        <>
+          <Card title="Team">
+            <TeamPanel me={user.username} />
+          </Card>
+          <Card title="Login & remote dashboard">
+            <RemoteAccessPanel onAuthChange={onAuthChange} />
+          </Card>
+        </>
+      )}
+
+      <Card title="Activity log (who changed what)">
+        <AuditPanel />
+      </Card>
+
+      {isOwner && (
       <Card title="Setup wizard">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="text-sm text-neutral-400">Walk through the guided setup again (data folder, network, remote access…).</p>
           <Button
             disabled={running}
@@ -200,6 +226,7 @@ export function SettingsPage({ status, onAuthChange }: { status: Status; onAuthC
           </Button>
         </div>
       </Card>
+      )}
 
       <div className="fixed inset-x-0 bottom-0 border-t border-neutral-800 bg-neutral-900/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-6 py-3">

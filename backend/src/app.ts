@@ -3,18 +3,28 @@ import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import path from 'node:path';
 import {
   accessState,
+  changeOwnPassword,
   clearedCookie,
+  createFirstOwner,
+  createUser,
+  deleteUser,
   ensureCertificate,
+  listUsers,
   login,
   readCookie,
+  ROLE_RANK,
   SESSION_COOKIE,
   sessionCookie,
-  setPassword,
+  sessionFor,
   setRemote,
   signOutEverywhere,
+  updateUser,
   verifySession,
+  type Role,
+  type SessionUser,
   type Tls,
 } from './access.js';
 import { errorMessage, HttpError } from './errors.js';
@@ -30,12 +40,27 @@ import {
   setBootTask,
   steamListing,
 } from './network.js';
-import { backupPath, deleteBackup, listBackups, restoreBackup } from './backups.js';
-import { backupOp, ops, restartOp, updateOp, wipeOp } from './ops.js';
-import { createTask, deleteTask, listTasks, runTaskNow, updateTask } from './schedule.js';
+import { backupPath, backupsDir, deleteBackup, listBackups, restoreBackup } from './backups.js';
 import { activeFramework, applyFramework, frameworkInSync, frameworkJob, frameworkStatus, startServer } from './mods.js';
+import { announceOp, backupOp, ops, restartOp, updateOp, wipeOp } from './ops.js';
+import { createTask, deleteTask, listTasks, runTaskNow, updateTask } from './schedule.js';
 import { homeFromEnv, paths, setHome } from './paths.js';
-import { ban, kick, playerOverview, setRole, unban } from './players.js';
+import { ban, kick, listBans, playerOverview, setRole, unban } from './players.js';
+import { sendTest } from './alerts.js';
+import {
+  addSource,
+  checkFeedToken,
+  listSources,
+  removeSource,
+  rustBanCheck,
+  setKickOnline,
+  setSharing,
+  shareToken,
+  syncSource,
+  updateSource,
+} from './banlists.js';
+import { integrations, integrationsView, updateIntegrations } from './integrations.js';
+import { allScreenings, recomputeFlags, screen, screeningFor, validateSteamKey } from './screening.js';
 import {
   checkPluginUpdates,
   deletePlugin,
@@ -51,6 +76,7 @@ import {
 import { rcon } from './rconClient.js';
 import { server } from './serverManager.js';
 import { getSettings, loadSettings, updateSettings } from './settings.js';
+import { version } from './runtime.js';
 import { listDrives, MIN_FREE_GB, prepareHome } from './setup.js';
 import { stats } from './stats.js';
 import { lanAddresses, systemInfo } from './system.js';
@@ -71,6 +97,7 @@ export function getStatus() {
     installed: isServerInstalled(),
     buildId: installedBuildId(),
     home: paths.home,
+    version,
     setupComplete: s.setupComplete,
     hostType: s.hostType,
     mods: { desired: s.modFramework, active: isServerInstalled() ? activeFramework() : null },
@@ -83,6 +110,8 @@ export function getStatus() {
     },
     job: jobs.current,
     jobError: jobs.lastError,
+    op: ops.current,
+    lastOp: ops.last,
     connect: { lan: lanAddresses(), port: s.port },
   };
 }
@@ -99,7 +128,7 @@ export function broadcastStatus(): void {
 }
 
 logBus.on('line', (line: LogLine) => broadcast({ type: 'log', line }));
-for (const emitter of [server, jobs]) emitter.on('change', broadcastStatus);
+for (const emitter of [server, jobs, ops]) emitter.on('change', broadcastStatus);
 rcon.on('connected', broadcastStatus);
 rcon.on('disconnected', broadcastStatus);
 stats.on('update', () => broadcast({ type: 'stats', stats: liveStats() }));
@@ -142,12 +171,79 @@ export async function applyRemote(forceNewCert = false): Promise<void> {
 
 // ---------- app factory ----------
 
-function isAuthorized(req: FastifyRequest, kind: Kind): boolean {
-  if (!accessState().passwordSet) return kind === 'local';
+declare module 'fastify' {
+  interface FastifyRequest {
+    user: SessionUser | null;
+  }
+}
+
+/** Who is making the request. Before any account exists, someone on this machine is the owner. */
+function whoIs(req: FastifyRequest, kind: Kind): SessionUser | null {
+  if (!accessState().passwordSet) return kind === 'local' ? { username: 'local', role: 'owner' } : null;
   return verifySession(readCookie(req.headers.cookie, SESSION_COOKIE));
 }
 
-const OPEN_ROUTES = new Set(['/api/auth/state', '/api/auth/login']);
+// The ban feed is protected by its own share token instead of a login.
+const OPEN_ROUTES = new Set(['/api/auth/state', '/api/auth/login', '/api/banfeed', '/api/health']);
+
+/**
+ * The lowest role allowed to use a route. Moderators can watch everything and handle players.
+ * Admins run the server. Owners manage accounts, remote access and machine setup.
+ */
+function requiredRole(method: string, url: string): Role {
+  if (
+    url.startsWith('/api/auth/users') ||
+    url.startsWith('/api/access') ||
+    url.startsWith('/api/setup/') ||
+    url.startsWith('/api/integrations') ||
+    url === '/api/network/firewall' ||
+    url === '/api/network/boot'
+  ) {
+    return 'owner';
+  }
+  if (method === 'GET' || method === 'HEAD') {
+    // Hide secrets from moderators: RCON password, plugin configs, backups, ban-feed tokens, audit log.
+    if (url === '/api/settings' || /\/config$/.test(url) || /^\/api\/backups\/[^/]+\/download$/.test(url) || url.startsWith('/api/banlists') || url === '/api/audit') {
+      return 'admin';
+    }
+    return 'moderator';
+  }
+  const moderatorWrites = [
+    '/api/players/kick',
+    '/api/players/ban',
+    '/api/players/unban',
+    '/api/players/check',
+    '/api/ops/announce',
+    '/api/auth/logout',
+    '/api/auth/me/password',
+    '/api/auth/signout-all',
+  ];
+  return moderatorWrites.includes(url) ? 'moderator' : 'admin';
+}
+
+// ---------- audit log ----------
+
+const auditFile = () => path.join(paths.home, 'audit.log');
+
+export function audit(entry: { user: string; action: string; ip: string; ok?: boolean }): void {
+  try {
+    fs.appendFileSync(auditFile(), JSON.stringify({ ts: Date.now(), ok: true, ...entry }) + '\n');
+  } catch {
+    // auditing must never break a request
+  }
+}
+
+function readAudit(limit = 300) {
+  try {
+    const lines = fs.readFileSync(auditFile(), 'utf8').trim().split('\n');
+    return lines
+      .slice(-limit)
+      .reverse()
+      .map((l) => JSON.parse(l) as { ts: number; user: string; action: string; ip: string; ok: boolean });
+  } catch {
+    return [];
+  }
+}
 
 export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> {
   const app = Fastify({
@@ -190,25 +286,48 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
     }
 
     const url = req.url.split('?')[0];
+    req.user = whoIs(req, kind);
     if (!url.startsWith('/api/') || OPEN_ROUTES.has(url)) return;
-    // Choosing the first password is allowed only from this machine.
-    if (url === '/api/auth/password' && !accessState().passwordSet && kind === 'local') return;
-    if (!isAuthorized(req, kind)) return reply.code(401).send({ message: 'Please sign in.' });
+    // Creating the first account is allowed only from this machine.
+    if (url === '/api/auth/setup' && !accessState().passwordSet && kind === 'local') return;
+    if (!req.user) return reply.code(401).send({ message: 'Please sign in.' });
+    const need = requiredRole(req.method, url);
+    if (ROLE_RANK[req.user.role] < ROLE_RANK[need]) {
+      return reply.code(403).send({ message: `This needs the ${need} role. You are signed in as a ${req.user.role}.` });
+    }
+  });
+
+  // Record every successful change, and who made it.
+  app.addHook('onResponse', async (req, reply) => {
+    const url = req.url.split('?')[0];
+    if (req.method === 'GET' || req.method === 'HEAD' || !url.startsWith('/api/') || url === '/api/auth/login') return;
+    if (reply.statusCode >= 400) return;
+    audit({ user: req.user?.username ?? 'anonymous', action: `${req.method} ${url}`, ip: req.ip });
   });
 
   const secure = kind === 'remote';
 
-  // ----- auth -----
+  // ----- auth + team -----
   app.get('/api/auth/state', async (req) => ({
     ...accessState(),
-    loggedIn: isAuthorized(req, kind),
+    loggedIn: req.user !== null,
+    user: req.user,
     local: kind === 'local',
   }));
 
   app.post('/api/auth/login', async (req, reply) => {
-    const token = login((req.body as { password?: unknown })?.password, req.ip);
-    reply.header('set-cookie', sessionCookie(token, secure));
-    return { ok: true };
+    const body = (req.body ?? {}) as { username?: unknown; password?: unknown };
+    try {
+      const { token, user } = login(body.username ?? 'admin', body.password, req.ip);
+      reply.header('set-cookie', sessionCookie(token, secure));
+      audit({ user: user.username, action: 'sign in', ip: req.ip });
+      return { user };
+    } catch (err) {
+      if (err instanceof HttpError && err.statusCode === 401) {
+        audit({ user: String(body.username ?? '?').slice(0, 40), action: 'failed sign in', ip: req.ip, ok: false });
+      }
+      throw err;
+    }
   });
 
   app.post('/api/auth/logout', async (_req, reply) => {
@@ -216,20 +335,47 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
     return { ok: true };
   });
 
-  app.post('/api/auth/password', async (req, reply) => {
-    const body = (req.body ?? {}) as { password?: unknown; currentPassword?: unknown };
-    setPassword(body.password, body.currentPassword);
-    // Changing the password signs out every session, so sign this one back in.
-    reply.header('set-cookie', sessionCookie(login(body.password, req.ip), secure));
-    log('rustdeck', 'The admin password was changed.');
+  app.post('/api/auth/setup', async (req, reply) => {
+    const body = (req.body ?? {}) as { username?: unknown; password?: unknown };
+    const username = createFirstOwner(body.username, body.password);
+    reply.header('set-cookie', sessionCookie(sessionFor(username), secure));
+    log('rustdeck', `Owner account "${username}" created.`);
     return { ok: true };
   });
 
-  app.post('/api/auth/signout-all', async (_req, reply) => {
-    signOutEverywhere();
+  app.post('/api/auth/me/password', async (req, reply) => {
+    const body = (req.body ?? {}) as { password?: unknown; currentPassword?: unknown };
+    changeOwnPassword(req.user!.username, body.currentPassword, body.password);
+    // Changing a password ends that user's sessions, so sign this one back in.
+    reply.header('set-cookie', sessionCookie(sessionFor(req.user!.username), secure));
+    return { ok: true };
+  });
+
+  app.post('/api/auth/signout-all', async (req, reply) => {
+    signOutEverywhere(req.user!.username);
     reply.header('set-cookie', clearedCookie(secure));
     return { ok: true };
   });
+
+  type UserParams = { Params: { username: string } };
+  app.get('/api/auth/users', async () => listUsers());
+  app.post('/api/auth/users', async (req) => {
+    const b = (req.body ?? {}) as { username?: unknown; password?: unknown; role?: unknown };
+    createUser(b.username, b.password, b.role);
+    log('rustdeck', `${req.user!.username} added ${String(b.role)} account "${String(b.username)}".`);
+    return { ok: true };
+  });
+  app.put<UserParams>('/api/auth/users/:username', async (req) => {
+    const b = (req.body ?? {}) as { role?: unknown; password?: unknown };
+    updateUser(req.params.username, { role: b.role, password: b.password });
+    return { ok: true };
+  });
+  app.delete<UserParams>('/api/auth/users/:username', async (req) => {
+    deleteUser(req.params.username);
+    log('rustdeck', `${req.user!.username} removed the account "${req.params.username}".`);
+    return { ok: true };
+  });
+  app.get('/api/audit', async () => readAudit());
 
   // ----- remote access -----
   app.get('/api/access', async () => ({
@@ -314,6 +460,8 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
 
   // ----- server -----
   app.get('/api/status', async () => getStatus());
+  // For the installer and monitoring: is RustDeck up? (no details, no login)
+  app.get('/api/health', async () => ({ ok: true, version }));
   app.get('/api/system', async () => systemInfo(isServerInstalled()));
   app.get('/api/settings', async () => getSettings());
 
@@ -344,7 +492,7 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
     return reply.code(202).send({ ok: true });
   });
 
-  app.post('/api/server/start', async () => ({ result: startServer() }));
+  app.post('/api/server/start', async () => ({ result: await startServer() }));
 
   app.post('/api/server/stop', async (_req, reply) => {
     server.stop().catch((err) => log('rustdeck', `Stop failed: ${errorMessage(err)}`));
@@ -393,6 +541,167 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
     searchUmod(String(req.query.q ?? '').slice(0, 100), Math.max(1, Math.min(50, Number(req.query.page) || 1))),
   );
   app.post('/api/umod/install', async (req) => installFromUmod((req.body as { name?: unknown })?.name));
+
+  // ----- maintenance operations (all run in the background; status shows progress) -----
+  const background = (p: Promise<void>) => {
+    p.catch(() => {}); // the failure is already logged and kept in status.lastOp
+    return { ok: true };
+  };
+  const warnOf = (b: unknown) => Math.max(0, Math.min(60, Math.round(Number((b as { warnMinutes?: unknown })?.warnMinutes ?? 0)) || 0));
+  app.post('/api/ops/restart', async (req) => background(restartOp(warnOf(req.body))));
+  app.post('/api/ops/update', async (req) => background(updateOp(warnOf(req.body))));
+  app.post('/api/ops/wipe', async (req) => {
+    const b = (req.body ?? {}) as { blueprints?: unknown; newSeed?: unknown; update?: unknown };
+    return background(wipeOp({ blueprints: b.blueprints === true, newSeed: b.newSeed === true, update: b.update === true, warnMinutes: warnOf(req.body) }));
+  });
+  app.post('/api/ops/announce', async (req) => {
+    announceOp(String((req.body as { message?: unknown })?.message ?? ''));
+    return { ok: true };
+  });
+  app.post('/api/ops/cancel', async () => {
+    ops.cancel();
+    return { ok: true };
+  });
+
+  // ----- backups -----
+  type BackupParams = { Params: { name: string } };
+  app.get('/api/backups', async () => {
+    const stat = await fs.promises.statfs(paths.home).catch(() => null);
+    return {
+      backups: listBackups(),
+      keep: getSettings().backupKeep,
+      folder: backupsDir(),
+      freeBytes: stat ? stat.bavail * stat.bsize : null,
+    };
+  });
+  app.post('/api/backups', async () => background(backupOp('manual')));
+  app.delete<BackupParams>('/api/backups/:name', async (req) => {
+    deleteBackup(req.params.name);
+    return { ok: true };
+  });
+  app.post<BackupParams>('/api/backups/:name/restore', async (req) => {
+    if (ops.current) throw new HttpError(409, `Busy: ${ops.current.label} is in progress.`);
+    return background(ops.start('Restore backup', async (ctx) => {
+      ctx.phase('Restoring');
+      await restoreBackup(req.params.name);
+      return `Restored ${req.params.name}. Start the server when you're ready.`;
+    }));
+  });
+  app.get<BackupParams>('/api/backups/:name/download', async (req, reply) => {
+    const file = backupPath(req.params.name);
+    reply.header('content-type', 'application/zip');
+    reply.header('content-disposition', `attachment; filename="${req.params.name}"`);
+    reply.header('content-length', fs.statSync(file).size);
+    return reply.send(fs.createReadStream(file));
+  });
+
+  // ----- schedule -----
+  type IdParams = { Params: { id: string } };
+  app.get('/api/schedule', async () => listTasks());
+  app.post('/api/schedule', async (req) => createTask(req.body));
+  app.put<IdParams>('/api/schedule/:id', async (req) => updateTask(req.params.id, req.body));
+  app.delete<IdParams>('/api/schedule/:id', async (req) => {
+    deleteTask(req.params.id);
+    return { ok: true };
+  });
+  app.post<IdParams>('/api/schedule/:id/run', async (req) => {
+    runTaskNow(req.params.id);
+    return { ok: true };
+  });
+
+  // ----- Rust's centralized ban check (local listener only: the game server asks us) -----
+  if (kind === 'local') {
+    app.get<{ Params: { steamId: string } }>('/rust-bans/:steamId', async (req, reply) => {
+      if (req.ip !== '127.0.0.1' && req.ip !== '::1' && req.ip !== '::ffff:127.0.0.1') return reply.code(403).send();
+      const ban = await rustBanCheck(req.params.steamId);
+      if (!ban) return reply.code(404).send({ message: 'Not banned' });
+      log('rustdeck', `Blocked ${req.params.steamId} from joining: ${ban.reason}`);
+      return ban;
+    });
+  }
+
+  // ----- shared ban lists -----
+  app.get<{ Querystring: { token?: string } }>('/api/banfeed', async (req, reply) => {
+    if (!checkFeedToken(req.query.token)) return reply.code(403).send({ message: 'Invalid share token.' });
+    return {
+      server: getSettings().hostname,
+      generatedAt: Date.now(),
+      bans: listBans().map((b) => ({ steamId: b.steamId, reason: b.reason, expiry: b.until })),
+    };
+  });
+
+  app.get('/api/banlists', async () => {
+    const token = shareToken();
+    const a = accessState();
+    const ip = await publicIp();
+    return {
+      ...listSources(),
+      share: {
+        enabled: token !== null,
+        remoteOn: a.remoteEnabled && remote.app !== null,
+        link:
+          token && a.remoteEnabled && remote.fingerprint
+            ? `https://${ip ?? '<server-ip>'}:${a.remotePort}/api/banfeed?token=${token}#fp=${remote.fingerprint}`
+            : null,
+        bansShared: listBans().length,
+      },
+    };
+  });
+  app.post('/api/banlists', async (req) => addSource((req.body ?? {}) as Record<string, unknown>));
+  type SourceParams = { Params: { id: string } };
+  app.put<SourceParams>('/api/banlists/:id', async (req) => {
+    await updateSource(req.params.id, (req.body ?? {}) as Record<string, unknown>);
+    return { ok: true };
+  });
+  app.delete<SourceParams>('/api/banlists/:id', async (req) => {
+    await removeSource(req.params.id);
+    return { ok: true };
+  });
+  app.post<SourceParams>('/api/banlists/:id/sync', async (req) => syncSource(req.params.id));
+  app.post('/api/banlists/share', async (req) => {
+    setSharing((req.body as { enabled?: unknown })?.enabled === true);
+    return { ok: true };
+  });
+  app.post('/api/banlists/settings', async (req) => {
+    setKickOnline((req.body as { kickOnline?: unknown })?.kickOnline === true);
+    return { ok: true };
+  });
+
+  // ----- integrations (Steam key, Discord) -----
+  app.get('/api/integrations', async () => integrationsView());
+  app.put('/api/integrations', async (req) => {
+    const body = (req.body ?? {}) as { steamApiKey?: unknown; discordWebhook?: unknown; alerts?: unknown; screening?: unknown };
+    if (typeof body.steamApiKey === 'string' && body.steamApiKey.trim()) await validateSteamKey(body.steamApiKey.trim());
+    updateIntegrations(body);
+    recomputeFlags();
+    return integrationsView();
+  });
+  app.post('/api/integrations/test-discord', async () => {
+    await sendTest().catch((err) => {
+      throw new HttpError(400, errorMessage(err));
+    });
+    return { ok: true };
+  });
+
+  // ----- cheater review -----
+  app.post('/api/players/check', async (req) => {
+    const steamId = String((req.body as { steamId?: unknown })?.steamId ?? '');
+    if (!/^7656119\d{10}$/.test(steamId)) throw new HttpError(400, 'That is not a valid SteamID64.');
+    if (!integrations().steamApiKey) throw new HttpError(409, 'Add a Steam Web API key in Security first.');
+    const name = stats.players.find((p) => p.steamId === steamId)?.name ?? steamId;
+    await screen([{ steamId, name }], true);
+    return screeningFor(steamId);
+  });
+  app.get<{ Params: { steamId: string } }>('/api/players/:steamId/combatlog', async (req) => {
+    if (!/^7656119\d{10}$/.test(req.params.steamId)) throw new HttpError(400, 'That is not a valid SteamID64.');
+    if (server.state !== 'online' || !rcon.connected) throw new HttpError(409, 'The server must be online.');
+    return { text: await rcon.command(`combatlog ${req.params.steamId}`, 10_000) };
+  });
+  app.get('/api/security/flagged', async () =>
+    allScreenings()
+      .filter((r) => r.flags.length > 0)
+      .sort((a, b) => (b.antihack.last ?? b.steam?.checkedAt ?? 0) - (a.antihack.last ?? a.steam?.checkedAt ?? 0)),
+  );
 
   // ----- players, bans, admins -----
   type PlayerBody = { steamId?: unknown; reason?: unknown; hours?: unknown; name?: unknown; role?: unknown };

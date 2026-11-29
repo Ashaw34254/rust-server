@@ -3,6 +3,7 @@ import path from 'node:path';
 import { errorMessage, HttpError } from './errors.js';
 import { download, extractArchive, isServerInstalled, jobs, runJob, runSteamcmdUpdate } from './installer.js';
 import { log } from './logs.js';
+import { portsInUse } from './network.js';
 import { fakeServerScript, isWindows, paths } from './paths.js';
 import { server } from './serverManager.js';
 import { getSettings } from './settings.js';
@@ -162,9 +163,21 @@ export async function frameworkJob(force: boolean): Promise<void> {
 
 /**
  * Starts the server, first installing/removing Oxide or Carbon if the chosen framework
- * changed. Returns right away. The framework step runs as a job and the server starts after.
+ * changed. Returns quickly. The framework step runs as a job and the server starts after.
+ * Refuses if another program already holds one of the server's ports. Otherwise the server
+ * would crash, and RustDeck could end up talking to the other program's RCON.
  */
-export function startServer(): 'started' | 'preparing' {
+export async function startServer(): Promise<'started' | 'preparing'> {
+  if (!server.running) {
+    const taken = await portsInUse(getSettings());
+    if (taken.length) {
+      throw new HttpError(
+        409,
+        `Another program is already using ${taken.map((p) => `${p.protocol} ${p.port}`).join(', ')}. ` +
+          'Close it (maybe another Rust server?) or change the ports in Settings.',
+      );
+    }
+  }
   if (frameworkInSync()) {
     server.start();
     return 'started';

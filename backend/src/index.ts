@@ -1,25 +1,56 @@
 import { loadAccess } from './access.js';
 import { applyRemote, buildApp } from './app.js';
+import { setOnlineProvider } from './banlists.js';
 import { errorMessage } from './errors.js';
 import { isServerInstalled } from './installer.js';
-import { log } from './logs.js';
+import { log, logFilePath, writeLogFile } from './logs.js';
 import { startServer } from './mods.js';
-import { flushPlayers } from './players.js';
 import { paths } from './paths.js';
+import { flushPlayers } from './players.js';
 import { rcon, type RconBroadcast } from './rconClient.js';
+import { dashboardPort as PORT, version } from './runtime.js';
+import { flushScreening } from './screening.js';
 import { server } from './serverManager.js';
 import { getSettings, loadSettings } from './settings.js';
+import { stats } from './stats.js';
 
-const PORT = Number(process.env.PORT ?? 8080);
+writeLogFile(`RustDeck ${version} starting (pid ${process.pid}, node ${process.version})`);
+
+// At boot RustDeck runs with no console, so a crash has to land in the log file. The boot
+// task then restarts it. The game server is a separate process and keeps running.
+const fatal = (kind: string) => (err: unknown) => {
+  writeLogFile(`FATAL ${kind}: ${err instanceof Error ? err.stack : String(err)}`);
+  console.error(err);
+  flushAll();
+  process.exit(1);
+};
+process.on('uncaughtException', fatal('uncaught exception'));
+// A rejected promise nobody handled is a bug, but not worth restarting the dashboard over.
+process.on('unhandledRejection', (err) => {
+  writeLogFile(`Unhandled promise rejection: ${err instanceof Error ? err.stack : String(err)}`);
+  log('rustdeck', `Internal error: ${errorMessage(err)}`);
+});
+
+function flushAll(): void {
+  try {
+    flushPlayers();
+    flushScreening();
+  } catch {
+    // best effort
+  }
+}
 
 try {
   loadAccess();
   loadSettings();
 } catch (err) {
-  console.error(`RustDeck could not create its data folder at ${paths.home}: ${errorMessage(err)}`);
-  console.error('Set the RUSTDECK_HOME environment variable to a folder you can write to.');
+  const msg = `RustDeck could not create its data folder at ${paths.home}: ${errorMessage(err)}`;
+  writeLogFile(msg);
+  console.error(`${msg}\nSet the RUSTDECK_HOME environment variable to a folder you can write to.`);
   process.exit(1);
 }
+
+setOnlineProvider(() => stats.players.map((p) => p.steamId));
 
 // Chat arrives as RCON broadcasts whose Message is JSON.
 rcon.on('broadcast', (b: RconBroadcast) => {
@@ -36,27 +67,36 @@ rcon.on('broadcast', (b: RconBroadcast) => {
 await server.init();
 
 const local = await buildApp('local');
-await local.listen({ host: '127.0.0.1', port: PORT });
+try {
+  await local.listen({ host: '127.0.0.1', port: PORT });
+} catch (err) {
+  const inUse = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
+  const msg = inUse
+    ? `Port ${PORT} is already in use. Is RustDeck already running (maybe as the boot task)? Close it or set PORT in .env.`
+    : `Could not start the dashboard: ${errorMessage(err)}`;
+  writeLogFile(msg);
+  console.error(`\n  ${msg}\n`);
+  process.exit(inUse ? 2 : 1);
+}
 await applyRemote();
 
-log('rustdeck', `RustDeck is running. Data folder: ${paths.home}`);
-console.log(`\n  RustDeck dashboard: http://localhost:${PORT}\n  Data folder:        ${paths.home}\n`);
+log('rustdeck', `RustDeck ${version} is running. Data folder: ${paths.home}`);
+console.log(
+  `\n  RustDeck ${version}\n  Dashboard:   http://localhost:${PORT}\n  Data folder: ${paths.home}\n  Log file:    ${logFilePath}\n`,
+);
 
 // After a reboot (or a RustDeck restart) bring the game server back if asked to.
 if (getSettings().autoStart && !server.running && isServerInstalled()) {
-  try {
-    log('rustdeck', 'Auto-start is on, so the server is starting.');
-    startServer();
-  } catch (err) {
-    log('rustdeck', `Auto-start failed: ${errorMessage(err)}`);
-  }
+  log('rustdeck', 'Auto-start is on, so the server is starting.');
+  startServer().catch((err) => log('rustdeck', `Auto-start failed: ${errorMessage(err)}`));
 }
 
 // Closing RustDeck leaves the game server running. The next launch re-attaches to it.
-for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK'] as const) {
   process.on(sig, () => {
     if (server.running) console.log('RustDeck is closing. The Rust server keeps running and will be re-attached next time.');
-    flushPlayers();
+    writeLogFile(`Stopping (${sig}).`);
+    flushAll();
     void local.close().finally(() => process.exit(0));
   });
 }

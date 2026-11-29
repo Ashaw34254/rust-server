@@ -30,6 +30,19 @@ const boot = setInterval(() => {
   log('(Filename: noise that RustDeck should hide)');
   if (pct >= 100) {
     clearInterval(boot);
+    // Like Rust: make the map + save files if missing (a wipe deletes them), plus player DBs.
+    const dir = `server/${arg('+server.identity')}`;
+    fs.mkdirSync(dir, { recursive: true });
+    const base = `proceduralmap.${arg('+server.worldsize')}.${arg('+server.seed')}.270`;
+    if (!fs.existsSync(`${dir}/${base}.map`)) {
+      log(`Generating new map ${base}…`);
+      fs.writeFileSync(`${dir}/${base}.map`, 'fake map');
+      fs.writeFileSync(`${dir}/${base}.sav`, 'fake save');
+      fs.writeFileSync(`${dir}/${base}.sav.1`, 'older save');
+    }
+    for (const db of ['player.blueprints.5.db', 'player.deaths.5.db', 'player.identities.5.db']) {
+      if (!fs.existsSync(`${dir}/${db}`)) fs.writeFileSync(`${dir}/${db}`, 'fake db');
+    }
     startRcon();
     log('Server startup complete');
   }
@@ -58,6 +71,8 @@ function serverinfo() {
 }
 
 const bans = new Map();
+let banEndpoint = arg('+server.bansServerEndpoint') ?? '';
+if (banEndpoint) log(`server.bansServerEndpoint: "${banEndpoint}"`);
 const roles = new Map();
 const cmdName = (cmd) => cmd.trim().split(/\s+/)[0];
 /** Splits `banid 7656… "name" "reason"` into ['7656…', 'name', 'reason']. */
@@ -79,7 +94,23 @@ const quoted = (cmd) => [...cmd.trim().slice(cmdName(cmd).length).matchAll(/"([^
 
 function handle(cmd) {
   const [name, ...rest] = cmd.trim().split(/\s+/);
-  switch (name) {
+  switch (name.toLowerCase()) {
+    case 'server.bansserverendpoint':
+      banEndpoint = (quoted(cmd)[0] ?? '').trim();
+      log(`server.bansServerEndpoint: "${banEndpoint}"`);
+      return `server.bansServerEndpoint: "${banEndpoint}"`;
+    case 'server.bansserverfailuremode':
+      return `server.bansServerFailureMode: "${rest[0] ?? '0'}"`;
+    case 'fake.join':
+      joinQueue.push({ id: rest[0], name: rest[1] ?? 'Tester', joined: Date.now() });
+      return 'queued';
+    case 'combatlog':
+      return `time  attacker  target  weapon  ammo  area  distance\n12.3s  ${rest[0]}  NakedBob  rifle.ak  ammo.rifle  head  187.4m\n14.1s  ${rest[0]}  Bushman  rifle.ak  ammo.rifle  head  201.9m`;
+    case 'fake.antihack': {
+      const p = players.find((x) => x.id === rest[0]) ?? { name: 'Someone', id: rest[0] };
+      log(`[AntiHack] Kicking ${p.name}[${p.id}] (FlyHack: 7 violations)`);
+      return 'ok';
+    }
     case 'serverinfo':
       return serverinfo();
     case 'playerlist':
@@ -144,6 +175,9 @@ function handle(cmd) {
       );
       return 'Config Saved';
     }
+    case 'server.save':
+      log('Saving complete');
+      return 'Saved';
     case 'oxide.reload':
     case 'c.reload':
       log(`Loaded plugin ${rest[0]} v1.0.0 by fake`);
@@ -151,6 +185,28 @@ function handle(cmd) {
     default:
       return `Command not found: ${name}`;
   }
+}
+
+const joinQueue = [];
+
+/** Like Rust: ask the centralized ban endpoint (if set) before letting someone in. */
+async function admit(p) {
+  if (banEndpoint) {
+    try {
+      const url = banEndpoint + (banEndpoint.endsWith('/') || banEndpoint.endsWith('=') ? '' : '/') + p.id;
+      const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      if (res.status === 200) {
+        const ban = await res.json();
+        log(`Rejecting connection - ${p.name}[${p.id}] is banned: ${ban.reason}`);
+        return;
+      }
+    } catch (e) {
+      log(`Ban check failed for ${p.id}: ${e.message} (failure mode 0: letting them in)`);
+    }
+  }
+  if (players.some((x) => x.id === p.id)) return;
+  players.push(p);
+  log(`${p.name}[${p.id}] has entered the game`);
 }
 
 function startRcon() {
@@ -175,9 +231,10 @@ function startRcon() {
   setInterval(() => {
     if (players.length < names.length && Math.random() < 0.6) {
       const name = names.find((n) => !players.some((p) => p.name === n));
-      const p = { id: String(76561198000000000n + BigInt(Math.floor(Math.random() * 1e9))), name, joined: Date.now() };
-      players.push(p);
-      log(`${p.name}[${p.id}] has entered the game`);
+      // Tests can make a specific SteamID join next with `fake.join <steamid> <name>`.
+      const forced = joinQueue.shift();
+      const p = forced ?? { id: String(76561198000000000n + BigInt(Math.floor(Math.random() * 1e9))), name, joined: Date.now() };
+      void admit(p);
     } else if (players.length && Math.random() < 0.3) {
       const p = players.splice(Math.floor(Math.random() * players.length), 1)[0];
       log(`${p.name}[${p.id}] disconnecting: disconnect`);

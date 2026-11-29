@@ -128,7 +128,7 @@ function CommandBar({ enabled }: { enabled: boolean }) {
   );
 }
 
-export function ConsolePage({ logs, status }: { logs: LogLine[]; status: Status }) {
+export function ConsolePage({ logs, status, canSend }: { logs: LogLine[]; status: Status; canSend: boolean }) {
   const [source, setSource] = useState<(typeof sources)[number]['id']>('all');
   const [filter, setFilter] = useState('');
   const [follow, setFollow] = useState(true);
@@ -193,7 +193,11 @@ export function ConsolePage({ logs, status }: { logs: LogLine[]; status: Status 
           ))
         )}
       </div>
-      <CommandBar enabled={consoleReady} />
+      {canSend ? (
+        <CommandBar enabled={consoleReady} />
+      ) : (
+        <p className="text-xs text-neutral-500">Moderators can read the console. Sending commands needs the admin role.</p>
+      )}
       {online && !status.server.rconConnected && (
         <p className="text-xs text-amber-300">
           ▲ The server is up but RustDeck can't reach its console (RCON). If you changed the RCON password, restart the server.

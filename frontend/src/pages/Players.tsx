@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
-import type { PlayersOverview, Role } from '../types';
+import { ROLE_RANK, type PlayersOverview, type Role, type UserRole } from '../types';
 import { Badge, Button, Card, CopyText, ErrorBox, Field, Modal, Notice, TextInput, formatDuration, inputClass, useAction } from '../ui';
 
 const DURATIONS = [
@@ -127,7 +127,21 @@ const ago = (ts: number) => {
   return `${Math.round(s / 86400)} d ago`;
 };
 
-export function PlayersPage() {
+function FlagBadges({ flags, steam }: { flags: string[]; steam: PlayersOverview['online'][number]['steam'] }) {
+  return (
+    <>
+      {flags.length > 0 && (
+        <span title={flags.join('\n')}>
+          <Badge tone="warn">▲ {flags.length === 1 ? flags[0].slice(0, 40) : `${flags.length} flags`}</Badge>
+        </span>
+      )}
+      {steam && steam.rustHours !== null && <span className="ml-1 text-xs text-neutral-500">{steam.rustHours} h</span>}
+    </>
+  );
+}
+
+export function PlayersPage({ role }: { role: UserRole }) {
+  const canManageRoles = ROLE_RANK[role] >= ROLE_RANK.admin;
   const [data, setData] = useState<PlayersOverview | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [search, setSearch] = useState('');
@@ -163,7 +177,8 @@ export function PlayersPage() {
         ) : data.online.length === 0 ? (
           <p className="text-sm text-neutral-500">Nobody is online right now.</p>
         ) : (
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] text-sm">
             <thead className="text-left text-xs text-neutral-500">
               <tr>
                 <th className="pb-2 font-normal">Player</th>
@@ -179,16 +194,17 @@ export function PlayersPage() {
                   <td className="py-2">
                     <span className="mr-2">{p.name}</span>
                     <RoleBadge role={p.role} />
-                    {p.sessions <= 1 && <Badge tone="info">New</Badge>}
+                    {p.sessions <= 1 && <Badge tone="info">New</Badge>} <FlagBadges flags={p.flags} steam={p.steam} />
                   </td>
                   <td className="py-2">
                     <CopyText text={p.steamId} />
                   </td>
                   <td className="py-2 text-right text-neutral-400">{p.ping} ms</td>
                   <td className="py-2 text-right text-neutral-400">{formatDuration(p.connectedSeconds * 1000)}</td>
-                  <td className="py-2">
+                  {/* Sticky on the right so Kick/Ban stay visible while the table scrolls on phones. */}
+                  <td className="sticky right-0 bg-neutral-900 py-2 pl-2">
                     <div className="flex justify-end gap-1.5">
-                      <Button onClick={() => setDialog({ kind: 'role', target: p, current: p.role })}>Admin…</Button>
+                      {canManageRoles && <Button onClick={() => setDialog({ kind: 'role', target: p, current: p.role })}>Admin…</Button>}
                       <Button onClick={() => setDialog({ kind: 'kick', target: p })}>Kick</Button>
                       <Button variant="danger" onClick={() => setDialog({ kind: 'ban', target: p })}>
                         Ban
@@ -199,6 +215,7 @@ export function PlayersPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Card>
 
@@ -239,14 +256,16 @@ export function PlayersPage() {
                     {r.name} <RoleBadge role={r.role} />
                     <div className="font-mono text-xs text-neutral-500">{r.steamId}</div>
                   </div>
-                  <Button disabled={quick.busy} onClick={() => void quick.run(() => api.setRole(r.steamId, 'none', r.name)).then(refresh)}>
-                    Remove
-                  </Button>
+                  {canManageRoles && (
+                    <Button disabled={quick.busy} onClick={() => void quick.run(() => api.setRole(r.steamId, 'none', r.name)).then(refresh)}>
+                      Remove
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>
           )}
-          <AddBySteamId kind="admin" onDone={(t) => setDialog({ kind: 'role', target: t, current: roleOf(t.steamId) })} />
+          {canManageRoles && <AddBySteamId kind="admin" onDone={(t) => setDialog({ kind: 'role', target: t, current: roleOf(t.steamId) })} />}
           <p className="mt-2 text-xs text-neutral-500">
             Find your SteamID64 on your Steam profile page URL, or on steamid.io.
           </p>
@@ -262,7 +281,7 @@ export function PlayersPage() {
           <Notice tone="info">Players show up here once they've joined while RustDeck was running.</Notice>
         ) : (
           <div className="max-h-[480px] overflow-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[720px] text-sm">
               <thead className="sticky top-0 bg-neutral-900 text-left text-xs text-neutral-500">
                 <tr>
                   <th className="pb-2 font-normal">Player</th>
@@ -281,7 +300,7 @@ export function PlayersPage() {
                         {h.name}
                       </span>
                       <RoleBadge role={h.role} />
-                      {h.banned && <Badge tone="bad">Banned</Badge>}
+                      {h.banned && <Badge tone="bad">Banned</Badge>} <FlagBadges flags={h.flags} steam={h.steam} />
                       <div className="font-mono text-xs text-neutral-500">{h.steamId}</div>
                     </td>
                     <td className="py-2 text-neutral-400">{ago(h.lastSeen)}</td>
@@ -290,7 +309,7 @@ export function PlayersPage() {
                     <td className="py-2 text-right text-neutral-400">{h.sessions}</td>
                     <td className="py-2">
                       <div className="flex justify-end gap-1.5">
-                        <Button onClick={() => setDialog({ kind: 'role', target: h, current: h.role })}>Admin…</Button>
+                        {canManageRoles && <Button onClick={() => setDialog({ kind: 'role', target: h, current: h.role })}>Admin…</Button>}
                         {h.banned ? (
                           <Button disabled={quick.busy} onClick={() => void quick.run(() => api.unban(h.steamId)).then(refresh)}>
                             Unban

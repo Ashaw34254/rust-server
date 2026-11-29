@@ -35,6 +35,14 @@ export class RconClient extends EventEmitter {
     this.open();
   }
 
+  /** Retries right away instead of waiting for the next retry (e.g. the server just finished starting). */
+  reconnectNow(): void {
+    if (!this.target || this.ws) return;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.open();
+  }
+
   disconnect(): void {
     this.target = null;
     if (this.retryTimer) clearTimeout(this.retryTimer);

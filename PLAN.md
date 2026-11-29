@@ -134,6 +134,12 @@ C:\RustDeck\
 
 ## 5. Build phases
 
+> **Status (29 Nov 2026): phases 0–7 and 6.5 are built as v1.0.0.** Each phase passed an end-to-end test
+> against the fake dev server. Not yet run against a real RustDedicated on the VPS:
+> - the AntiHack log line format, `server.bansServerEndpoint` and `combatlog` output
+> - the force-wipe-day update detection, and Oxide/Carbon loading
+> - `install.ps1` as Administrator (both scripts were checked for syntax only)
+
 | Phase | Deliverable | Rough effort |
 |---|---|---|
 | **0. Skeleton** | Monorepo (`/backend`, `/frontend`), TypeScript, lint, dev script, "hello dashboard" | ½ day |
@@ -146,6 +152,22 @@ C:\RustDeck\
 | **7. Polish and packaging** | Login, Discord webhook, single-exe build and installer, docs | 2–3 days |
 
 **MVP = phases 0 to 3.** At that point you can install, configure, launch and watch a server from the browser.
+
+---
+
+## 5b. Phase 6.5: Anti-cheat, ban lists and team access (before phase 7)
+
+**Target:** a Windows Server VPS that several admins manage remotely.
+
+| Part | What it does | Notes |
+|---|---|---|
+| **Shared ban lists** | RustDeck serves Rust's official **centralized ban** check: it sets `server.bansServerEndpoint` to `http://127.0.0.1:<dashboard>/rust-bans/` and replies in Facepunch's format (`steamId`, `reason`, `expiryDate`, `isMute`, or 404 if not banned). The check combines bans from all your sources. | `server.bansServerFailureMode 0`, so if RustDeck is down, players can still join. Changes apply live, with no restart. |
+| Sources | (1) **RustDeck feeds:** your other servers or friends' servers share their bans through a private link with a token. (2) **Rust-format ban URLs:** Server Armour or any compatible service; you paste the URL it gives you. (3) **Imports:** another server's `bans.cfg`, CSV or JSON. | Feeds are re-synced every 15 minutes. Remote URLs are checked per join, with a short timeout and caching. |
+| **Steam join screening** | When a player joins, RustDeck checks Valve's API: game bans (Rust cheaters banned by EAC get one) and how recent they are, VAC bans, community bans, account age, public or private profile, and Rust hours. | Needs a free Steam Web API key. Players are **flagged and an alert is sent; nobody is auto-kicked**, so you decide. |
+| **Cheat signals** | Counts AntiHack violations per player from the server log, runs `combatlog` from the Players page, and gives each player a "suspicion" summary. | |
+| **Discord alerts** | Sends a webhook message for suspicious joins, bans, AntiHack kicks, crashes, wipes, updates and backup failures. You choose which events. | |
+| **Team logins** | Separate accounts with roles. **Owner** can do everything. **Admin** has everything except users and remote access. **Moderator** can view, kick, ban, unban and send announcements, but can't use the console, change settings or see the RCON password. Includes an audit log of who did what. | The current password becomes the first owner account. |
+| **Phone-friendly** | A navigation bar that scrolls sideways, tables that scroll, buttons that wrap, and layouts checked at phone width. | |
 
 ---
 

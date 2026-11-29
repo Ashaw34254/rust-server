@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { alert, plain } from './alerts.js';
 import { errorMessage, HttpError } from './errors.js';
+import { screeningFor } from './screening.js';
 import { log } from './logs.js';
 import { paths } from './paths.js';
 import { rcon } from './rconClient.js';
@@ -186,6 +188,15 @@ export async function ban(steamIdIn: unknown, reasonIn: unknown, hoursIn: unknow
   dirty = true;
   save();
   log('rustdeck', `Banned ${name} (${steamId}) ${hours > 0 ? `for ${hours} hour${hours === 1 ? '' : 's'}` : 'permanently'}: ${reason}`);
+  alert('bans', {
+    title: `Banned: ${plain(name)}`,
+    description: plain(reason),
+    tone: 'bad',
+    fields: [
+      { name: 'SteamID', value: steamId, inline: true },
+      { name: 'Length', value: hours > 0 ? `${hours} hours` : 'Permanent', inline: true },
+    ],
+  });
 }
 
 export async function unban(steamIdIn: unknown): Promise<void> {
@@ -204,6 +215,7 @@ export async function unban(steamIdIn: unknown): Promise<void> {
     save();
   }
   log('rustdeck', `Unbanned ${nameFor(steamId)} (${steamId}).`);
+  alert('bans', { title: `Unbanned: ${plain(nameFor(steamId))}`, description: steamId, tone: 'info' });
 }
 
 export async function setRole(steamIdIn: unknown, roleIn: unknown, nameIn?: unknown): Promise<void> {
@@ -236,17 +248,27 @@ export function playerOverview() {
   const bans = listBans();
   const roleOf = new Map(roles.map((r) => [r.steamId, r.role]));
   const banned = new Set(bans.map((b) => b.steamId));
+  const check = (id: string) => {
+    const s = screeningFor(id);
+    return {
+      flags: s?.flags ?? [],
+      steam: s?.steam
+        ? { gameBans: s.steam.gameBans, vacBanned: s.steam.vacBanned, rustHours: s.steam.rustHours, accountCreated: s.steam.accountCreated, visibility: s.steam.visibility, checkedAt: s.steam.checkedAt }
+        : null,
+    };
+  };
   const online = stats.players.map((p) => ({
     ...p,
     role: roleOf.get(p.steamId) ?? null,
     firstSeen: records.get(p.steamId)?.firstSeen ?? null,
     sessions: records.get(p.steamId)?.sessions ?? 1,
+    ...check(p.steamId),
   }));
   const history = [...records.values()]
     .filter((r) => r.lastSeen > 0)
     .sort((a, b) => b.lastSeen - a.lastSeen)
     .slice(0, 1000)
-    .map((r) => ({ ...r, role: roleOf.get(r.steamId) ?? null, banned: banned.has(r.steamId) }));
+    .map((r) => ({ ...r, role: roleOf.get(r.steamId) ?? null, banned: banned.has(r.steamId), ...check(r.steamId) }));
   return { online, history, bans, roles, serverOnline: server.state === 'online' };
 }
 

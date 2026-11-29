@@ -4,6 +4,7 @@ import type { AccessInfo } from '../types';
 import { Button, CopyText, ErrorBox, Field, Notice, TextInput, useAction } from '../ui';
 
 function PasswordForm({ mode, onDone }: { mode: 'create' | 'change'; onDone: () => void }) {
+  const [username, setUsername] = useState('admin');
   const [current, setCurrent] = useState('');
   const [pw, setPw] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -12,7 +13,8 @@ function PasswordForm({ mode, onDone }: { mode: 'create' | 'change'; onDone: () 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pw !== confirm) return setError('The two passwords do not match.');
-    if (await run(() => api.setPassword(pw, mode === 'change' ? current : undefined))) {
+    if (await run(() => (mode === 'create' ? api.setupOwner(username.trim(), pw) : api.changeMyPassword(current, pw)))) {
+      if (mode === 'create') localStorage.setItem('rustdeck.lastUser', username.trim());
       setCurrent('');
       setPw('');
       setConfirm('');
@@ -22,13 +24,18 @@ function PasswordForm({ mode, onDone }: { mode: 'create' | 'change'; onDone: () 
 
   return (
     <form onSubmit={submit} className="space-y-3">
+      {mode === 'create' && (
+        <Field label="Your username" hint="You'll be the owner. You can add other admins later.">
+          <TextInput autoComplete="username" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} />
+        </Field>
+      )}
       {mode === 'change' && (
         <Field label="Current password">
           <TextInput type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
         </Field>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={mode === 'create' ? 'Admin password' : 'New password'} hint="At least 10 characters.">
+        <Field label={mode === 'create' ? 'Password' : 'New password'} hint="At least 10 characters.">
           <TextInput type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
         </Field>
         <Field label="Type it again">
@@ -36,7 +43,7 @@ function PasswordForm({ mode, onDone }: { mode: 'create' | 'change'; onDone: () 
         </Field>
       </div>
       <Button variant="primary" type="submit" disabled={busy || pw.length < 10}>
-        {mode === 'create' ? 'Create password' : 'Change password'}
+        {mode === 'create' ? 'Create owner account' : 'Change password'}
       </Button>
       <ErrorBox message={error} />
     </form>
@@ -67,7 +74,8 @@ export function RemoteAccessPanel({ onAuthChange }: { onAuthChange: () => void }
     return (
       <div className="space-y-4">
         <p className="text-sm text-neutral-300">
-          Choose a password to protect the dashboard. You'll use it to sign in from your own computer once remote access is on.
+          Create the owner account that protects the dashboard. You'll use it to sign in from your own computer once remote
+          access is on.
         </p>
         <PasswordForm
           mode="create"
@@ -85,7 +93,7 @@ export function RemoteAccessPanel({ onAuthChange }: { onAuthChange: () => void }
 
   return (
     <div className="space-y-5">
-      <Notice tone="ok">An admin password is set. The dashboard asks for it on every new browser.</Notice>
+      <Notice tone="ok">Sign-in is on. Every browser has to sign in with a RustDeck account (add team members under Team).</Notice>
 
       <div className="rounded-xl border border-neutral-800 p-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -154,7 +162,7 @@ export function RemoteAccessPanel({ onAuthChange }: { onAuthChange: () => void }
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => setShowChange(!showChange)}>{showChange ? 'Cancel' : 'Change password'}</Button>
+        <Button onClick={() => setShowChange(!showChange)}>{showChange ? 'Cancel' : 'Change my password'}</Button>
         <Button
           onClick={() =>
             void run(async () => {
