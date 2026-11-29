@@ -357,6 +357,7 @@ export interface IntegrationsInfo {
     adminRoleId: string | null;
     bridgeChat: boolean;
   };
+  offsite: OffsiteConfig;
   botStatus: { state: 'off' | 'connecting' | 'ready' | 'error'; error: string | null; botName: string | null; inviteUrl: string | null };
   screening: { gameBanDays: number; newAccountDays: number; flagVac: boolean; flagPrivateProfile: boolean };
 }
@@ -436,3 +437,31 @@ export interface MapInfo {
 
 export type MapLookup = { status: 'ready'; map: MapInfo } | { status: 'generating' } | { status: 'missing' };
 export type CurrentMap = MapLookup & { custom: boolean; size: number; seed: number; nextMap: { seed: number; size: number } | null };
+
+export interface OffsiteConfig {
+  enabled: boolean;
+  endpoint: string | null;
+  region: string;
+  bucket: string | null;
+  prefix: string;
+  accessKeyId: string | null;
+  secretAccessKey: string | null;
+  keep: number;
+  uploadManual: boolean;
+}
+
+export interface OffsiteState {
+  configured: boolean;
+  enabled: boolean;
+  current: { name: string; kind: 'upload' | 'download'; done: number; size: number } | null;
+  queued: string[];
+  records: Record<string, { uploadedAt?: number; error?: string; at: number }>;
+}
+
+export interface RemoteBackup {
+  name: string;
+  size: number;
+  lastModified: number;
+  reason: string;
+  local: boolean;
+}

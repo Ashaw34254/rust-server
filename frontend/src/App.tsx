@@ -156,7 +156,7 @@ function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () =
         ) : current === 'Schedule' ? (
           <SchedulePage status={status} />
         ) : current === 'Backups' ? (
-          <BackupsPage status={status} />
+          <BackupsPage status={status} role={role} />
         ) : current === 'Settings' ? (
           <SettingsPage status={status} onAuthChange={onAuthChange} user={user} />
         ) : (

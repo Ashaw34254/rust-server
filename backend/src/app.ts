@@ -29,6 +29,7 @@ import {
 } from './access.js';
 import { audit, readAudit } from './audit.js';
 import { discordBot } from './discordBot.js';
+import { downloadRemote, listRemote, offsiteState, queueUpload, testOffsite } from './offsite.js';
 import { currentMap, generateMap, lookupMap, setNextMap } from './maps.js';
 import { errorMessage, HttpError } from './errors.js';
 import { installedBuildId, isServerInstalled, jobs, startInstallJob } from './installer.js';
@@ -225,6 +226,7 @@ function requiredRole(method: string, url: string): Role {
       /\/config$/.test(url) ||
       /^\/api\/backups\/[^/]+\/download$/.test(url) ||
       url.startsWith('/api/banlists') ||
+      url.startsWith('/api/offsite') ||
       url.startsWith('/api/perms') ||
       url.startsWith('/api/config') ||
       url === '/api/audit'
@@ -595,6 +597,25 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
     reply.header('content-disposition', `attachment; filename="${req.params.name}"`);
     reply.header('content-length', fs.statSync(file).size);
     return reply.send(fs.createReadStream(file));
+  });
+
+  // ----- off-site copies (S3-compatible storage; set up in /api/integrations) -----
+  app.get('/api/offsite', async () => offsiteState());
+  app.get('/api/offsite/remote', async () => listRemote().catch((err) => {
+    throw new HttpError(502, errorMessage(err));
+  }));
+  app.post('/api/offsite/test', async () => ({
+    message: await testOffsite().catch((err) => {
+      throw new HttpError(400, errorMessage(err));
+    }),
+  }));
+  app.post<BackupParams>('/api/offsite/upload/:name', async (req) => {
+    queueUpload(req.params.name);
+    return { ok: true };
+  });
+  app.post<BackupParams>('/api/offsite/download/:name', async (req) => {
+    await downloadRemote(req.params.name);
+    return { ok: true };
   });
 
   // ----- schedule -----

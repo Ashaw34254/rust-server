@@ -34,6 +34,8 @@ interface Integrations {
   alerts: Record<AlertEvent, boolean>;
   /** Two-way Discord bot (gateway connection): chat bridge, slash commands, live status message. */
   bot: BotConfig;
+  /** Copies of each backup in S3-compatible storage (Amazon S3, Cloudflare R2, Backblaze B2, MinIO…). */
+  offsite: OffsiteConfig;
   screening: {
     /** Flag game bans (EAC bans in Rust count) newer than this many days. 0 = any age. */
     gameBanDays: number;
@@ -58,6 +60,22 @@ export interface BotConfig {
   bridgeChat: boolean;
 }
 
+export interface OffsiteConfig {
+  enabled: boolean;
+  /** e.g. https://<account>.r2.cloudflarestorage.com or https://s3.eu-central-003.backblazeb2.com */
+  endpoint: string | null;
+  region: string;
+  bucket: string | null;
+  /** Folder inside the bucket, e.g. "rustdeck/". */
+  prefix: string;
+  accessKeyId: string | null;
+  secretAccessKey: string | null;
+  /** Automatic backups to keep off-site (manual uploads are never removed). */
+  keep: number;
+  /** Also upload manual backups. */
+  uploadManual: boolean;
+}
+
 const file = () => path.join(configDir, 'integrations.json');
 
 const defaults = (): Integrations => ({
@@ -67,6 +85,7 @@ const defaults = (): Integrations => ({
   discordWebhook: null,
   publicWebhook: null,
   announceWipes: true,
+  offsite: { enabled: false, endpoint: null, region: 'auto', bucket: null, prefix: 'rustdeck/', accessKeyId: null, secretAccessKey: null, keep: 30, uploadManual: true },
   bot: { token: null, chatChannelId: null, statusChannelId: null, statusMessageId: null, modRoleId: null, adminRoleId: null, bridgeChat: true },
   alerts: { suspicious: true, antihack: true, bans: true, crash: true, online: false, maintenance: true, performance: true, backupFailed: true },
   screening: { gameBanDays: 365, newAccountDays: 30, flagVac: true, flagPrivateProfile: false },
@@ -79,7 +98,7 @@ export function integrations(): Integrations {
     try {
       const stored = JSON.parse(fs.readFileSync(file(), 'utf8')) as Partial<Integrations>;
       const d = defaults();
-      current = { ...d, ...stored, alerts: { ...d.alerts, ...stored.alerts }, bot: { ...d.bot, ...stored.bot }, screening: { ...d.screening, ...stored.screening } };
+      current = { ...d, ...stored, alerts: { ...d.alerts, ...stored.alerts }, bot: { ...d.bot, ...stored.bot }, offsite: { ...d.offsite, ...stored.offsite }, screening: { ...d.screening, ...stored.screening } };
     } catch {
       current = defaults();
     }
@@ -106,6 +125,7 @@ export function integrationsView() {
     announceWipes: i.announceWipes,
     alerts: i.alerts,
     bot: { ...i.bot, token: mask(i.bot.token) },
+    offsite: { ...i.offsite, secretAccessKey: mask(i.offsite.secretAccessKey) },
     alertLabels: ALERT_EVENTS,
     screening: i.screening,
   };
@@ -126,6 +146,7 @@ export function updateIntegrations(patch: {
   announceWipes?: unknown;
   alerts?: unknown;
   bot?: unknown;
+  offsite?: unknown;
   screening?: unknown;
 }): void {
   const i = integrations();
@@ -177,6 +198,45 @@ export function updateIntegrations(patch: {
       i.bot[k] = v || null;
     }
     if (typeof b.bridgeChat === 'boolean') i.bot.bridgeChat = b.bridgeChat;
+  }
+  if (patch.offsite && typeof patch.offsite === 'object') {
+    const o = patch.offsite as Record<string, unknown>;
+    const next = { ...i.offsite };
+    const str = (v: unknown) => String(v ?? '').trim();
+    if (o.endpoint !== undefined) {
+      const url = str(o.endpoint).replace(/\/+$/, '');
+      const testOk = process.env.RUSTDECK_ALLOW_TEST_S3 === '1' && /^http:\/\/127\.0\.0\.1:\d+$/.test(url);
+      if (url && !testOk && !/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[\w.-]*)*$/i.test(url)) throw new HttpError(400, 'The endpoint must be an https:// address, e.g. https://<account>.r2.cloudflarestorage.com');
+      next.endpoint = url || null;
+    }
+    if (o.region !== undefined) {
+      const r = str(o.region) || 'auto';
+      if (!/^[a-z0-9-]{2,30}$/.test(r)) throw new HttpError(400, 'Region: e.g. auto (R2), us-east-1, eu-central-003.');
+      next.region = r;
+    }
+    if (o.bucket !== undefined) {
+      const b = str(o.bucket);
+      if (b && !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(b)) throw new HttpError(400, 'Bucket names are 3–63 lowercase letters, numbers, dots and dashes.');
+      next.bucket = b || null;
+    }
+    if (o.prefix !== undefined) {
+      let p = str(o.prefix).replace(/^\/+/, '');
+      if (p && !/^[\w.\-/]{1,100}$/.test(p)) throw new HttpError(400, 'Folder: letters, numbers, - _ . and / only.');
+      if (p && !p.endsWith('/')) p += '/';
+      next.prefix = p;
+    }
+    if (o.accessKeyId !== undefined) next.accessKeyId = str(o.accessKeyId).slice(0, 200) || null;
+    if (o.secretAccessKey !== undefined) next.secretAccessKey = str(o.secretAccessKey).slice(0, 200) || null;
+    if (o.keep !== undefined) {
+      if (!Number.isInteger(o.keep) || (o.keep as number) < 1 || (o.keep as number) > 1000) throw new HttpError(400, 'Keep must be 1–1000 backups.');
+      next.keep = o.keep as number;
+    }
+    if (typeof o.uploadManual === 'boolean') next.uploadManual = o.uploadManual;
+    if (typeof o.enabled === 'boolean') next.enabled = o.enabled;
+    if (next.enabled && !(next.endpoint && next.bucket && next.accessKeyId && next.secretAccessKey)) {
+      throw new HttpError(400, 'Fill in the endpoint, bucket and both keys before turning off-site backups on.');
+    }
+    i.offsite = next;
   }
   if (patch.screening && typeof patch.screening === 'object') {
     const s = patch.screening as Record<string, unknown>;

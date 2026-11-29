@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { errorMessage, HttpError } from './errors.js';
@@ -16,7 +17,10 @@ import { getSettings } from './settings.js';
  */
 export type BackupReason = 'manual' | 'scheduled' | 'pre-wipe' | 'pre-update' | 'pre-restore';
 const REASONS: BackupReason[] = ['manual', 'scheduled', 'pre-wipe', 'pre-update', 'pre-restore'];
-const NAME_RE = /^(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_([a-z-]+)\.zip$/;
+export const NAME_RE = /^(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_([a-z-]+)\.zip$/;
+
+/** 'created' (BackupInfo) after each new backup: off-site upload listens for it. */
+export const backupEvents = new EventEmitter();
 
 export const backupsDir = () => path.join(paths.home, 'backups');
 
@@ -112,6 +116,7 @@ export async function createBackup(reason: BackupReason): Promise<BackupInfo> {
     log('rustdeck', `Backup saved: ${name} (${(size / 1024 ** 2).toFixed(1)} MB).`);
     pruneBackups();
   });
+  backupEvents.emit('created', created!);
   return created!;
 }
 

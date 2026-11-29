@@ -298,7 +298,10 @@ export async function rustBanCheck(steamId: string) {
             const res = await fetch(`${s.url}${s.url!.endsWith('/') || s.url!.endsWith('=') ? '' : '/'}${steamId}`, {
               signal: AbortSignal.timeout(2500),
             });
-            if (res.status === 404 || !res.ok) return null;
+            if (!res.ok) {
+              await res.body?.cancel().catch(() => {}); // an unread body can crash Node's fetch when the server hangs up
+              return null;
+            }
             const j = (await res.json()) as { steamId?: string; reason?: string; expiryDate?: number; isMute?: boolean };
             if (j.isMute || String(j.steamId) !== steamId) return null;
             return { steamId, reason: clean(j.reason), expiry: toExpiry(j.expiryDate), source: s.name };

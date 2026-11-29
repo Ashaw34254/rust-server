@@ -51,7 +51,8 @@ are kept, and a running Rust server keeps running. **Uninstalling:** run
   - Steam Web API key and Discord alerts
   - Discord bot: in-game chat ↔ a Discord channel, a live status message, and staff slash commands
     (`/status`, `/players`, `/kick`, `/ban`, `/unban`, `/say`, `/restart`) allowed by Discord role
-- **Schedule / Backups**: restarts, wipes (including automatic force-wipe day), update checks, backups and restores
+- **Schedule / Backups**: restarts, wipes (including automatic force-wipe day), update checks, backups and restores,
+  plus off-site copies in S3-compatible storage (Cloudflare R2, Backblaze B2, Amazon S3…)
 - **Plugins**: switch between Vanilla, Oxide and Carbon; upload `.cs` plugins or install them from uMod
   (checksum-verified); enable/disable, reload, edit configs, check for updates
 - **Settings**: server options, firewall, login and remote access

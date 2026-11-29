@@ -6,6 +6,8 @@ import type {
   BanListsInfo,
   BanSource,
   ConvarInfo,
+  OffsiteState,
+  RemoteBackup,
   CurrentMap,
   MapLookup,
   UpdateInfo,
@@ -133,6 +135,12 @@ export const api = {
   createBackup: () => call('POST', '/api/backups'),
   deleteBackup: (name: string) => call('DELETE', `/api/backups/${encodeURIComponent(name)}`),
   restoreBackup: (name: string) => call('POST', `/api/backups/${encodeURIComponent(name)}/restore`),
+
+  offsite: () => call<OffsiteState>('GET', '/api/offsite'),
+  offsiteRemote: () => call<RemoteBackup[]>('GET', '/api/offsite/remote'),
+  offsiteTest: () => call<{ message: string }>('POST', '/api/offsite/test'),
+  offsiteUpload: (name: string) => call('POST', `/api/offsite/upload/${encodeURIComponent(name)}`),
+  offsiteDownload: (name: string) => call('POST', `/api/offsite/download/${encodeURIComponent(name)}`),
 
   schedule: () => call<{ tasks: Task[]; timeZone: string; utcOffsetMinutes: number }>('GET', '/api/schedule'),
   createTask: (t: Omit<Task, 'id' | 'createdAt' | 'lastRun' | 'lastResult' | 'nextRun'>) => call<Task>('POST', '/api/schedule', t),

@@ -179,7 +179,7 @@ Ordered by priority. ✅ means done; the other items are planned.
 
 | # | Item | Notes |
 |---|---|---|
-| 1 | **Verify on real RustDedicated** | AntiHack lines, `server.bansServerEndpoint`, `combatlog`, force-wipe build detection, Oxide/Carbon loading. Also the real Discord bot (tested against a mock gateway) and the real RustMaps API (tested against a mock built from two open-source clients). Fix the code wherever the fake server got something wrong. Needs the VPS. |
+| 1 | **Verify on real RustDedicated** | AntiHack lines, `server.bansServerEndpoint`, `combatlog`, force-wipe build detection, Oxide/Carbon loading. Also the real Discord bot (tested against a mock gateway) the real RustMaps API (tested against a mock built from two open-source clients), and off-site backups to a real R2/B2 bucket (tested against moto with signature checking on). Fix the code wherever the fake server got something wrong. Needs the VPS. |
 | 2 | ✅ **History that survives restarts** | SQLite through Node's built-in `node:sqlite` (no extra native dependency). Server metrics kept 30 days (30-second samples, thinned to 5-minute averages after 24 hours), operation/task history, player sessions. Charts get 24h / 7d / 30d ranges. |
 | 3 | ✅ **Self-update** | "RustDeck x.y is available → Update", reusing the installer's upgrade path. Needs a place to publish releases (e.g. GitHub Releases). |
 
@@ -190,7 +190,7 @@ Ordered by priority. ✅ means done; the other items are planned.
 | 4 | ✅ **Two-way Discord bot** | In-game ↔ Discord chat bridge, staff slash commands (`/status`, `/players`, `/kick`, `/ban`, `/unban`, `/say`, `/restart`), and a live status message (players, next wipe, connect command). Needs a bot token and the Message Content intent. Staff rights come from two Discord role IDs. |
 | 5 | ✅ **Wipe announcements** | Post to Discord and in-game at 24h / 1h / when the wipe is live, with the new map. |
 | 6 | ✅ **Map viewer** | Current map, and seed previews before a wipe, through the RustMaps API (needs a free key). A previewed map can be picked for the next wipe. |
-| 7 | **Off-site backups** | Upload to Cloudflare R2, S3 or Backblaze B2 (any S3-compatible service) after each backup, with its own retention. |
+| 7 | ✅ **Off-site backups** | Upload to Cloudflare R2, S3 or Backblaze B2 (any S3-compatible service) after each backup, with its own retention. Large backups go up in 64 MB parts. Off-site copies can be downloaded back to restore. |
 | 8 | ✅ **Performance alerts** | Discord alerts for low FPS, high RAM, a fast-growing entity count or low disk space, each with a suggested fix. |
 
 **Tier 3: admin quality of life**

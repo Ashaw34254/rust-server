@@ -71,12 +71,16 @@ async function post(url: string, msg: Pending): Promise<void> {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
-    if (res.ok) return;
+    if (res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return;
+    }
     if (res.status === 429) {
       const wait = Number(((await res.json().catch(() => ({}))) as { retry_after?: number }).retry_after ?? 2);
       await new Promise((r) => setTimeout(r, Math.min(30, wait) * 1000));
       continue;
     }
+    await res.body?.cancel().catch(() => {});
     throw new Error(`Discord answered HTTP ${res.status}${res.status === 404 ? ' (the webhook was deleted?)' : ''}`);
   }
   throw new Error('Discord kept rate-limiting the webhook.');

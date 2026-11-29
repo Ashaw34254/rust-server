@@ -2,6 +2,7 @@ import { loadAccess } from './access.js';
 import { applyRemote, buildApp } from './app.js';
 import { setOnlineProvider } from './banlists.js';
 import { discordBot } from './discordBot.js';
+import './offsite.js'; // uploads each new backup off-site when set up
 import { errorMessage } from './errors.js';
 import { isServerInstalled } from './installer.js';
 import { log, logFilePath, writeLogFile } from './logs.js';
