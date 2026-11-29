@@ -1,3 +1,4 @@
+import { AllServersToggle } from './Servers';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import type { PlayerNote, PlayerProfile, UserRole } from '../types';
@@ -98,6 +99,7 @@ export function PlayerProfileView({ steamId, role, onBack }: { steamId: string; 
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [dialog, setDialog] = useState<'kick' | 'ban' | 'mute' | null>(null);
   const [muteMinutes, setMuteMinutes] = useState(60);
+  const [everywhere, setEverywhere] = useState(true);
   const [reason, setReason] = useState('');
   const [hours, setHours] = useState(0);
   const [combat, setCombat] = useState<string | null>(null);
@@ -312,6 +314,7 @@ export function PlayerProfileView({ steamId, role, onBack }: { steamId: string; 
                 ))}
               </select>
             )}
+            {dialog === 'ban' && <AllServersToggle value={everywhere} onChange={setEverywhere} />}
             <div className="flex justify-end gap-2">
               <Button onClick={() => setDialog(null)}>Cancel</Button>
               <Button
@@ -324,7 +327,7 @@ export function PlayerProfileView({ steamId, role, onBack }: { steamId: string; 
                         ? api.kick(p.steamId, reason)
                         : dialog === 'mute'
                           ? api.mute(p.steamId, muteMinutes, reason)
-                          : api.ban(p.steamId, reason, hours, p.name),
+                          : api.ban(p.steamId, reason, hours, p.name, everywhere),
                     )
                     .then((ok) => {
                       if (ok) {

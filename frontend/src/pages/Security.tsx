@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { openProfile } from '../components/PlayerProfile';
+import { AllServersToggle } from '../components/Servers';
 import type { BanListsInfo, BanSource, FlaggedPlayer, IntegrationsInfo, ReportsInfo, UserRole } from '../types';
 import { ROLE_RANK } from '../types';
 import { Badge, Button, Card, CopyText, ErrorBox, Field, Modal, Notice, TextInput, inputClass, useAction } from '../ui';
@@ -93,6 +94,7 @@ function BanDialog({ player, onClose, onDone }: { player: { steamId: string; nam
   const [reason, setReason] = useState('Cheating');
   const [hours, setHours] = useState(0);
   const { busy, error, run } = useAction();
+  const [everywhere, setEverywhere] = useState(true);
   return (
     <Modal title={`Ban ${player.name}`} onClose={onClose}>
       <div className="space-y-4 text-sm">
@@ -108,9 +110,10 @@ function BanDialog({ player, onClose, onDone }: { player: { steamId: string; nam
             ))}
           </select>
         </Field>
+        <AllServersToggle value={everywhere} onChange={setEverywhere} />
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="danger" disabled={busy} onClick={() => void run(() => api.ban(player.steamId, reason, hours, player.name)).then((ok) => ok && (onDone(), onClose()))}>
+          <Button variant="danger" disabled={busy} onClick={() => void run(() => api.ban(player.steamId, reason, hours, player.name, everywhere)).then((ok) => ok && (onDone(), onClose()))}>
             Ban
           </Button>
         </div>

@@ -1,5 +1,6 @@
 import { loadAccess } from './access.js';
 import { applyRemote, buildApp, renewIfDue } from './app.js';
+import { isWorker, startWorkers, stopWorkers } from './servers.js';
 import { setOnlineProvider } from './banlists.js';
 import { checkMessage } from './chatmod.js';
 import { onChat as voteCommand } from './listing.js';
@@ -99,6 +100,7 @@ try {
 await applyRemote();
 void renewIfDue();
 discordBot.apply();
+startWorkers(); // the other servers, each in its own process (none unless added)
 
 log('rustdeck', `RustDeck ${version} is running. Data folder: ${paths.home}`);
 console.log(
@@ -117,6 +119,7 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK'] as const) {
     if (server.running) console.log('RustDeck is closing. The Rust server keeps running and will be re-attached next time.');
     writeLogFile(`Stopping (${sig}).`);
     flushAll();
+    if (!isWorker) stopWorkers();
     void local.close().finally(() => process.exit(0));
   });
 }

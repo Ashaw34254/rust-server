@@ -101,7 +101,8 @@ export function LineChart({
   const latest = points.at(-1);
 
   return (
-    <div>
+    // min-w-0: in a grid, shrink to the column instead of staying as wide as the first drawing.
+    <div className="min-w-0">
       <div className="mb-2 flex items-baseline justify-between">
         <h3 className="text-sm font-medium text-neutral-200">{title}</h3>
         <button onClick={() => setShowTable(!showTable)} className="text-xs text-neutral-500 hover:text-neutral-300">

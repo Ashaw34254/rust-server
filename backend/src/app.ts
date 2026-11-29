@@ -30,6 +30,7 @@ import {
 } from './access.js';
 import { audit, readAudit } from './audit.js';
 import { discordBot } from './discordBot.js';
+import { checkPortClash, createServer, isWorker, listServers, proxyHttp, proxyWebSocket, removeServer, targetWorker, workerUser } from './servers.js';
 import { domainCertificate, domainState, issueCertificate, needsRenewal, setDomain } from './acme.js';
 import { downloadRemote, listRemote, offsiteState, queueUpload, testOffsite } from './offsite.js';
 import { closeReport, reportsView } from './reports.js';
@@ -186,7 +187,7 @@ function swapCertificate(): void {
 
 /** Renews the domain certificate when it's due (checked at startup and twice a day). */
 export async function renewIfDue(): Promise<void> {
-  if (!needsRenewal()) return;
+  if (isWorker || !needsRenewal()) return;
   try {
     await issueCertificate();
     if (remote.app) swapCertificate();
@@ -205,7 +206,7 @@ export async function applyRemote(forceNewCert = false): Promise<void> {
   }
   remote.error = null;
   const a = accessState();
-  if (!a.remoteEnabled || !a.passwordSet) return;
+  if (isWorker || !a.remoteEnabled || !a.passwordSet) return;
   try {
     const tls = currentTls() ?? (await ensureCertificate(await certificateIps(), forceNewCert));
     remote.fingerprint = tls.fingerprint;
@@ -229,9 +230,14 @@ declare module 'fastify' {
 
 /** Who is making the request. Before any account exists, someone on this machine is the owner. */
 function whoIs(req: FastifyRequest, kind: Kind): SessionUser | null {
+  // A worker (extra server) only takes requests passed on by the hub, as the user the hub names.
+  if (isWorker) return workerUser(req.headers);
   if (!accessState().passwordSet) return kind === 'local' ? { username: 'local', role: 'owner' } : null;
   return verifySession(readCookie(req.headers.cookie, SESSION_COOKIE));
 }
+
+/** Always handled by the hub itself, whichever server is picked. */
+const HUB_ONLY = ['/api/auth/', '/api/access', '/api/update', '/api/servers', '/api/health', '/api/network/boot', '/api/setup/location'];
 
 // The ban feed is protected by its own share token instead of a login.
 const OPEN_ROUTES = new Set(['/api/auth/state', '/api/auth/login', '/api/banfeed', '/api/health']);
@@ -241,6 +247,7 @@ const OPEN_ROUTES = new Set(['/api/auth/state', '/api/auth/login', '/api/banfeed
  * Admins run the server. Owners manage accounts, remote access and machine setup.
  */
 function requiredRole(method: string, url: string): Role {
+  if (url.startsWith('/api/servers')) return method === 'GET' ? 'moderator' : 'owner';
   if (
     url.startsWith('/api/auth/users') ||
     url.startsWith('/api/access') ||
@@ -335,6 +342,32 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
     if (ROLE_RANK[req.user.role] < ROLE_RANK[need]) {
       return reply.code(403).send({ message: `This needs the ${need} role. You are signed in as a ${req.user.role}.` });
     }
+
+    // Requests for another server go to its worker process (accounts and remote access stay here).
+    if (HUB_ONLY.some((p) => url.startsWith(p)) || url === '/api/ws') return;
+    const serverId = (req.headers['x-rustdeck-server'] as string | undefined) || (req.query as { server?: string } | undefined)?.server;
+    let worker: ReturnType<typeof targetWorker>;
+    try {
+      worker = targetWorker(serverId);
+    } catch (err) {
+      return reply.code(404).send({ message: errorMessage(err) });
+    }
+    if (!worker) return;
+    let body: Buffer | undefined;
+    if (req.method === 'PUT' && url === '/api/settings') {
+      // Check ports against the other servers before passing a settings change on.
+      const chunks: Buffer[] = [];
+      for await (const c of req.raw) chunks.push(c as Buffer);
+      body = Buffer.concat(chunks);
+      try {
+        checkPortClash(worker.entry.id, JSON.parse(body.toString() || '{}') as Record<string, unknown>);
+      } catch (err) {
+        return reply.code(err instanceof HttpError ? err.statusCode : 400).send({ message: errorMessage(err) });
+      }
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') audit({ user: req.user.username, action: `${req.method} ${url} (server ${worker.entry.id})`, ip: req.ip });
+    reply.hijack();
+    proxyHttp(worker, req.raw, reply.raw, req.user, body);
   });
 
   // Record every successful change, and who made it.
@@ -464,6 +497,7 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
     drives: await listDrives(),
     home: paths.home,
     homeFromEnv,
+    extraServer: isWorker,
     minFreeGb: MIN_FREE_GB,
   }));
 
@@ -477,6 +511,26 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
     log('rustdeck', `Data folder is now ${home}`);
     broadcastStatus();
     return getStatus();
+  });
+
+  // ----- several servers (hub) -----
+  app.get('/api/servers', async () => {
+    const sample = stats.latest;
+    return {
+      canManage: !isWorker,
+      servers: isWorker
+        ? []
+        : listServers({ state: server.state, players: server.state === 'online' ? (sample?.players ?? null) : null, maxPlayers: sample?.maxPlayers ?? null }),
+    };
+  });
+  app.post('/api/servers', async (req) => {
+    const b = (req.body ?? {}) as { name?: unknown; home?: unknown };
+    const e = await createServer(b.name, b.home, prepareHome, req.user!);
+    return { id: e.id };
+  });
+  app.delete<{ Params: { id: string } }>('/api/servers/:id', async (req) => {
+    await removeServer(req.params.id, req.user!);
+    return { ok: true };
   });
 
   // ----- network -----
@@ -523,6 +577,7 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
   app.put('/api/settings', async (req) => {
     const before = getSettings();
     const body = (req.body ?? {}) as Record<string, unknown>;
+    if (!isWorker) checkPortClash('main', body);
     if (server.running && 'identity' in body && body.identity !== before.identity) {
       throw new HttpError(409, 'Stop the server before changing its identity folder.');
     }
@@ -950,7 +1005,18 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
   });
 
   // One WebSocket carries status changes, stats and log lines to the dashboard.
-  app.get('/api/ws', { websocket: true }, (socket) => {
+  app.get('/api/ws', { websocket: true }, (socket, req) => {
+    const target = (() => {
+      try {
+        return targetWorker((req.query as { server?: string }).server);
+      } catch {
+        return null;
+      }
+    })();
+    if (target) {
+      proxyWebSocket(target, socket as unknown as Parameters<typeof proxyWebSocket>[1], req.user!);
+      return;
+    }
     sockets.add(socket);
     socket.send(
       JSON.stringify({ type: 'hello', status: getStatus(), logs: recentLogs(), stats: liveStats(), history: metricsFor('24h') }),

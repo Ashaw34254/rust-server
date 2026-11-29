@@ -93,6 +93,14 @@ are kept, and a running Rust server keeps running. **Uninstalling:** run
 - **Settings**: server options, firewall, login and remote access, listing sites (BattleMetrics rank, `!vote` rewards for
   Rust-Servers.net, RustServers.gg and BestServers.com without a plugin)
 
+## Several servers
+
+**Settings → Servers → Add server** runs another Rust server from the same dashboard, each with its own data folder, ports,
+backups, schedule, plugins and settings. Switch between them with the menu at the top. Team accounts and remote access are
+shared, and the ban dialog can ban a player on all servers at once. Each extra server runs as its own RustDeck process behind
+the main one, and only accepts requests from it. Every Rust server needs about 8–12 GB of RAM, so check the machine has room.
+A Discord bot needs its own token per server.
+
 ## Security
 
 - The dashboard on port 8080 only accepts connections from the VPS itself.

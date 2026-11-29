@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { serverQuery } from './api';
 import type { HistoryPoint, LiveStats, LogLine, Status } from './types';
 
 const MAX_LOGS = 3000;
@@ -38,7 +39,7 @@ export function useLive() {
     }, 200);
 
     const connect = () => {
-      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws`);
+      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws${serverQuery()}`);
       ws.onopen = () => setConnected(true);
       ws.onmessage = (e) => {
         const msg = JSON.parse(e.data as string) as Message;

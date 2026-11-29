@@ -540,3 +540,18 @@ export interface ListingInfo {
   votes: { site: string; url: string }[];
   battlemetrics: { id: string; url: string; name: string; rank: number | null; players: number; maxPlayers: number; status: string } | { error: string } | null;
 }
+
+export interface ServerSummary {
+  id: string;
+  name: string;
+  home: string | null;
+  state: string;
+  players: number | null;
+  maxPlayers: number | null;
+  setupComplete: boolean;
+}
+
+export interface ServersInfo {
+  canManage: boolean;
+  servers: ServerSummary[];
+}

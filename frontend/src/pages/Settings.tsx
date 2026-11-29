@@ -3,6 +3,7 @@ import { api } from '../api';
 import { ListingPanel } from '../components/Listing';
 import { NetworkPanel } from '../components/Network';
 import { RemoteAccessPanel } from '../components/RemoteAccess';
+import { ServersPanel } from '../components/Servers';
 import { AuditPanel, MyAccountPanel, TeamPanel } from '../components/Team';
 import { UpdatesPanel } from '../components/Updates';
 import type { Settings, Status, UserRole } from '../types';
@@ -18,10 +19,12 @@ export function SettingsPage({
   status,
   onAuthChange,
   user,
+  onSwitchServer,
 }: {
   status: Status;
   onAuthChange: () => void;
   user: { username: string; role: UserRole };
+  onSwitchServer: (id: string) => void;
 }) {
   const isOwner = user.role === 'owner';
   const [form, setForm] = useState<Settings | null>(null);
@@ -231,6 +234,9 @@ export function SettingsPage({
           </Card>
           <Card title="Login & remote dashboard">
             <RemoteAccessPanel onAuthChange={onAuthChange} />
+          </Card>
+          <Card title="Servers">
+            <ServersPanel onSwitch={onSwitchServer} />
           </Card>
         </>
       )}

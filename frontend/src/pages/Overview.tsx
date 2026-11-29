@@ -348,13 +348,14 @@ export function OverviewPage({
     <div className="space-y-6">
       {status.installed && <StatsTiles stats={stats} online={online} />}
       <div className="grid gap-6 lg:grid-cols-3">
-      <div className="space-y-6 lg:col-span-2">
+      {/* min-w-0: let the columns shrink to a phone's width instead of growing to their widest content */}
+      <div className="min-w-0 space-y-6 lg:col-span-2">
         {(!status.installed || status.job) && <InstallCard status={status} />}
         {status.installed && <ServerCard status={status} onOpenConsole={onOpenConsole} />}
         {status.installed && <ChartsCard history={history} />}
         <RecentLog logs={logs} />
       </div>
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         {status.installed && <PlayersCard stats={stats} online={online} />}
         <SystemCard installed={status.installed} />
         {status.installed && !status.job && <InstallCard status={status} />}

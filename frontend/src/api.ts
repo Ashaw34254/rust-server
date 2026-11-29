@@ -6,6 +6,7 @@ import type {
   BanListsInfo,
   BanSource,
   ConvarInfo,
+  ServersInfo,
   ListingInfo,
   DomainState,
   ChatLine,
@@ -49,10 +50,35 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+// ---------- which server the dashboard is looking at (several servers in one RustDeck) ----------
+
+const SERVER_KEY = 'rustdeck.server';
+let currentServer = (() => {
+  try {
+    return sessionStorage.getItem(SERVER_KEY) ?? 'main';
+  } catch {
+    return 'main';
+  }
+})();
+export const selectedServer = () => currentServer;
+export function selectServer(id: string): void {
+  currentServer = id;
+  try {
+    sessionStorage.setItem(SERVER_KEY, id);
+  } catch {
+    // remembered for this page only
+  }
+}
+/** For links and WebSockets, which can't send headers. */
+export const serverQuery = (sep: '?' | '&' = '?') => (currentServer === 'main' ? '' : `${sep}server=${encodeURIComponent(currentServer)}`);
+
+async function call<T>(method: string, url: string, body?: unknown, server = currentServer): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (server !== 'main') headers['x-rustdeck-server'] = server;
   const res = await fetch(url, {
     method,
-    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
@@ -62,6 +88,24 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
   }
   if (!res.ok) throw new ApiError(res.status, (data as { message?: string }).message ?? `Request failed (${res.status})`);
   return data as T;
+}
+
+/** Runs an action on this server, or on every server when `everywhere` (e.g. a ban on all servers). */
+async function onServers(everywhere: boolean, fn: (server: string) => Promise<unknown>): Promise<void> {
+  if (!everywhere) {
+    await fn(currentServer);
+    return;
+  }
+  const { servers } = await call<ServersInfo>('GET', '/api/servers');
+  const failed: string[] = [];
+  for (const s of servers) {
+    try {
+      await fn(s.id);
+    } catch (e) {
+      failed.push(`${s.name}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  if (failed.length) throw new ApiError(502, `Done on ${servers.length - failed.length} of ${servers.length} servers. Failed on ${failed.join('; ')}`);
 }
 
 export const api = {
@@ -108,7 +152,7 @@ export const api = {
   setDomain: (d: { domain: string; email?: string; staging?: boolean }) => call<DomainState>('POST', '/api/access/domain', d),
   newCertificate: () => call<{ fingerprint: string | null }>('POST', '/api/access/certificate'),
 
-  drives: () => call<{ drives: Drive[]; home: string; homeFromEnv: boolean; minFreeGb: number }>('GET', '/api/setup/drives'),
+  drives: () => call<{ drives: Drive[]; home: string; homeFromEnv: boolean; extraServer?: boolean; minFreeGb: number }>('GET', '/api/setup/drives'),
   setLocation: (home: string) => call<Status>('POST', '/api/setup/location', { home }),
 
   network: () => call<NetworkInfo>('GET', '/api/network'),
@@ -206,10 +250,14 @@ export const api = {
   reports: (all: boolean) => call<ReportsInfo>('GET', `/api/reports${all ? '?all=1' : ''}`),
   closeReport: (id: number, closed: boolean) => call('POST', `/api/reports/${id}/close`, { closed }),
 
+  servers: () => call<ServersInfo>('GET', '/api/servers'),
+  addServer: (name: string, home: string) => call<{ id: string }>('POST', '/api/servers', { name, home }),
+  removeServer: (id: string) => call('DELETE', `/api/servers/${encodeURIComponent(id)}`),
+
   players: () => call<PlayersOverview>('GET', '/api/players'),
   kick: (steamId: string, reason: string) => call('POST', '/api/players/kick', { steamId, reason }),
-  ban: (steamId: string, reason: string, hours: number, name?: string) =>
-    call('POST', '/api/players/ban', { steamId, reason, hours, name }),
+  ban: (steamId: string, reason: string, hours: number, name?: string, everywhere = false) =>
+    onServers(everywhere, (server) => call('POST', '/api/players/ban', { steamId, reason, hours, name }, server)),
   unban: (steamId: string) => call('POST', '/api/players/unban', { steamId }),
   setRole: (steamId: string, role: 'owner' | 'moderator' | 'none', name?: string) =>
     call('POST', '/api/players/role', { steamId, role, name }),

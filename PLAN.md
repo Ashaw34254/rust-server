@@ -208,7 +208,7 @@ Ordered by priority. ✅ means done; the other items are planned.
 | # | Item | Notes |
 |---|---|---|
 | 14 | ✅ **Let's Encrypt with your domain** | No browser warning, easier for moderators. Built-in ACME client (HTTP-01 on port 80), renewed 30 days before expiry and swapped in without a restart. Tested end to end against Pebble, Let's Encrypt's test server. |
-| 15 | **Several servers in one RustDeck** | Server switcher, shared bans and admins. |
+| 15 | ✅ **Several servers in one RustDeck** | Settings → Servers adds a server with its own data folder. Each extra server runs as its own RustDeck worker process (127.0.0.1 only, accepts only the hub's secret); the main process is the hub for sign-in, team accounts, remote HTTPS and Let's Encrypt, and passes requests to the server picked in the header switcher. Ports are checked across servers, firewall rules are kept per server, and bans can be given on all servers at once. |
 | 16 | ✅ **Linux support** | Ubuntu/Debian with systemd and ufw: `packaging/install-linux.sh` (service user, sudo for ufw only, `KillMode=process` so restarts keep the game running), zip backups, Carbon via Doorstop `LD_PRELOAD`, Rust's library path, `/proc` process checks, disk list from `/proc/mounts`. Tested in an Ubuntu 24.04 container with the fake server (no systemd there, so the service was started by hand). |
 | 17 | ✅ **Server listing sites** | Vote rewards without a plugin (players type `!vote`; Rust-Servers.net, RustServers.gg, BestServers.com, same API calls as the EasyVote plugin), and this server's BattleMetrics page and rank. Tested against mocks: the sites' real answers are to verify (item 1). |
 | 18 | **FiveM (GTA V) support** | A second game behind a game adapter. See section 5d. |
@@ -251,8 +251,8 @@ directly: WebRCON, SteamCMD, SteamIDs, convars, Oxide/Carbon and wipes.
 | **F8. Dev and docs** | `dev/fake-fivem-server.mjs` (stdin console + `/players.json`), README section, rename user-facing "Rust" text where it is generic. | 1 day |
 
 **Order:** F1–F3 are a safe refactor that is worth doing even before FiveM. **FiveM MVP = F1 to F5.**
-Running Rust and FiveM **at the same time** depends on tier 4 item 15 (several servers in one RustDeck), because today there is one
-`rcon`, one `stats` and one `ServerManager`.
+Running Rust and FiveM **at the same time** can build on item 15: each server already runs in its own worker process, so a
+FiveM worker would sit next to the Rust ones behind the same hub.
 
 **To verify on a real FXServer:** stdin commands on Windows when started without a console window, the shape of `/players.json`, build
 download URLs and the "latest recommended" lookup, and deferral behaviour when RustDeck is down. If RustDeck is down, let players join, the

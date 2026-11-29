@@ -12,7 +12,8 @@ import { lanAddresses } from './system.js';
 import { bootInstalled, defaultGateway, isRoot, setBoot, ufwApply, ufwStatus } from './linux.js';
 
 const execFileAsync = promisify(execFile);
-const FIREWALL_GROUP = 'RustDeck';
+// Each server keeps its own rule group, so updating one server's rules leaves the others alone.
+const FIREWALL_GROUP = process.env.RUSTDECK_WORKER_ID ? `RustDeck-${process.env.RUSTDECK_WORKER_ID}` : 'RustDeck';
 const RUST_STEAM_APPID = 252490;
 
 async function powershell(script: string, timeout = 20_000): Promise<string> {

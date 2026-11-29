@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api } from './api';
+import { api, selectedServer, selectServer } from './api';
+import { ServerSwitcher } from './components/Servers';
 import { PlayerProfileView } from './components/PlayerProfile';
 import { MyAccountPanel, RoleBadge } from './components/Team';
 import { BackupsPage } from './pages/Backups';
@@ -50,7 +51,7 @@ function Logo() {
   );
 }
 
-function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () => void }) {
+function Dashboard({ auth, onAuthChange, onSwitchServer }: { auth: AuthState; onAuthChange: () => void; onSwitchServer: (id: string) => void }) {
   const { status, logs, stats, history, connected } = useLive();
   const [tab, setTab] = useState(() => sessionStorage.getItem('rustdeck.tab') ?? 'Overview');
   const user = auth.user ?? { username: 'local', role: 'owner' as UserRole };
@@ -91,6 +92,7 @@ function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () =
           <div className="mx-auto flex max-w-4xl items-center gap-4 px-4 py-3 sm:px-6">
             <Logo />
             <span className="text-sm text-neutral-500">Setup</span>
+            <ServerSwitcher onSwitch={onSwitchServer} />
             <div className="ml-auto">{signOut}</div>
           </div>
         </header>
@@ -104,6 +106,7 @@ function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () =
       <header className="sticky top-0 z-40 border-b border-neutral-800 bg-neutral-900/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5 sm:px-6">
           <Logo />
+          <ServerSwitcher onSwitch={onSwitchServer} />
           <div className="ml-auto flex items-center gap-2">
             {!connected && <span className="text-xs text-red-400">Reconnecting…</span>}
             <StatePill state={status.server.state} />
@@ -162,7 +165,7 @@ function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () =
         ) : current === 'Backups' ? (
           <BackupsPage status={status} role={role} />
         ) : current === 'Settings' ? (
-          <SettingsPage status={status} onAuthChange={onAuthChange} user={user} />
+          <SettingsPage status={status} onAuthChange={onAuthChange} user={user} onSwitchServer={onSwitchServer} />
         ) : (
           <Card title="My account">
             <MyAccountPanel username={user.username} role={role} onAuthChange={onAuthChange} />
@@ -177,6 +180,12 @@ function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () =
 export function App() {
   const [auth, setAuth] = useState<AuthState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [server, setServer] = useState(selectedServer);
+  const switchServer = useCallback((id: string) => {
+    selectServer(id);
+    setServer(id);
+    window.scrollTo(0, 0);
+  }, []);
 
   const refresh = useCallback(() => {
     api
@@ -197,5 +206,6 @@ export function App() {
   if (!auth) return <Splash text={error ?? 'Connecting to RustDeck…'} />;
   if (auth.passwordSet && !auth.loggedIn) return <LoginPage onLoggedIn={refresh} />;
   // Remount the dashboard when the signed-in user changes, so the WebSocket reconnects with the new cookie.
-  return <Dashboard key={`${auth.loggedIn}:${auth.user?.username ?? ''}`} auth={auth} onAuthChange={refresh} />;
+  // Switching servers remounts the dashboard too: its WebSocket and data then come from that server.
+  return <Dashboard key={`${auth.loggedIn}:${auth.user?.username ?? ''}:${server}`} auth={auth} onAuthChange={refresh} onSwitchServer={switchServer} />;
 }

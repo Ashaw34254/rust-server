@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { openProfile } from '../components/PlayerProfile';
+import { AllServersToggle } from '../components/Servers';
 import { ROLE_RANK, type PlayersOverview, type Role, type UserRole } from '../types';
 import { Badge, Button, Card, CopyText, ErrorBox, Field, Modal, Notice, TextInput, formatDuration, inputClass, useAction } from '../ui';
 
@@ -27,6 +28,7 @@ function RoleBadge({ role }: { role: Role | null }) {
 function ActionDialog({ dialog, onClose, onDone }: { dialog: NonNullable<Dialog>; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState('');
   const [hours, setHours] = useState(0);
+  const [everywhere, setEverywhere] = useState(true);
   const [role, setRole] = useState<Role | 'none'>(dialog.kind === 'role' ? (dialog.current ?? 'none') : 'none');
   const { busy, error, run } = useAction();
   const { steamId, name } = dialog.target;
@@ -36,7 +38,7 @@ function ActionDialog({ dialog, onClose, onDone }: { dialog: NonNullable<Dialog>
       dialog.kind === 'kick'
         ? api.kick(steamId, reason)
         : dialog.kind === 'ban'
-          ? api.ban(steamId, reason, hours, name)
+          ? api.ban(steamId, reason, hours, name, everywhere)
           : api.setRole(steamId, role, name),
     );
     if (ok) {
@@ -66,6 +68,7 @@ function ActionDialog({ dialog, onClose, onDone }: { dialog: NonNullable<Dialog>
             </select>
           </Field>
         )}
+        {dialog.kind === 'ban' && <AllServersToggle value={everywhere} onChange={setEverywhere} />}
         {dialog.kind === 'ban' && hours > 0 && (
           <p className="text-xs text-neutral-500">RustDeck lifts temporary bans by itself when the time is up (while RustDeck is running).</p>
         )}

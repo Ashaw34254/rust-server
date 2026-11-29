@@ -16,7 +16,8 @@ const execFileAsync = promisify(execFile);
 const UFW = process.env.RUSTDECK_UFW ?? 'ufw';
 const SYSTEMD_DIR = process.env.RUSTDECK_SYSTEMD_DIR ?? '/etc/systemd/system';
 export const SERVICE = 'rustdeck.service';
-const COMMENT = 'RustDeck';
+// Each server's ufw rules carry its own tag, so one server's update leaves the others' rules alone.
+const COMMENT = process.env.RUSTDECK_WORKER_ID ? `RustDeck-${process.env.RUSTDECK_WORKER_ID}` : 'RustDeck';
 
 export const isRoot = () => process.getuid?.() === 0;
 
@@ -75,7 +76,7 @@ export async function ufwApply(needed: { port: number; protocol: 'TCP' | 'UDP'; 
   const want = new Set(needed.map((n) => `${n.port}/${n.protocol.toLowerCase()}`));
   for (const r of st.rules) {
     const key = `${r.port}/${r.protocol.toLowerCase()}`;
-    if (r.comment?.startsWith(COMMENT) && r.protocol !== 'ANY' && !want.has(key)) {
+    if (r.comment?.startsWith(`${COMMENT} - `) && r.protocol !== 'ANY' && !want.has(key)) {
       await ufw(['delete', 'allow', key]).catch(() => {});
     }
   }

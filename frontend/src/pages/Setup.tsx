@@ -25,7 +25,7 @@ function StepTitle({ title, children }: { title: string; children?: ReactNode })
 
 function LocationStep({ status, onReady }: { status: Status; onReady: (ok: boolean) => void }) {
   const [system, setSystem] = useState<SystemInfo | null>(null);
-  const [data, setData] = useState<{ drives: Drive[]; home: string; homeFromEnv: boolean; minFreeGb: number } | null>(null);
+  const [data, setData] = useState<{ drives: Drive[]; home: string; homeFromEnv: boolean; extraServer?: boolean; minFreeGb: number } | null>(null);
   const [custom, setCustom] = useState('');
   const { busy, error, run } = useAction();
 
@@ -73,7 +73,9 @@ function LocationStep({ status, onReady }: { status: Status; onReady: (ok: boole
       <section>
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-400">Where to install</h2>
         {data?.homeFromEnv && (
-          <Notice tone="info">The folder is fixed by the RUSTDECK_HOME setting: {status.home}</Notice>
+          <Notice tone="info">
+            {data.extraServer ? `This server's folder, picked when it was added: ${status.home}` : `The folder is fixed by the RUSTDECK_HOME setting: ${status.home}`}
+          </Notice>
         )}
         {data && !data.homeFromEnv && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

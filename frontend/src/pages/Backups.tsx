@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../api';
+import { api, serverQuery } from '../api';
 import type { BackupInfo, OffsiteConfig, OffsiteState, RemoteBackup, Status, UserRole } from '../types';
 import { Badge, Button, Card, ErrorBox, Field, Notice, TextInput, useAction } from '../ui';
 
@@ -104,7 +104,7 @@ export function BackupsPage({ status, role }: { status: Status; role: UserRole }
                     </Button>
                   )}
                   <a
-                    href={`/api/backups/${encodeURIComponent(b.name)}/download`}
+                    href={`/api/backups/${encodeURIComponent(b.name)}/download${serverQuery()}`}
                     className="rounded-lg bg-neutral-800 px-4 py-2 text-sm font-medium hover:bg-neutral-700"
                     download
                   >
