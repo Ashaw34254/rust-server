@@ -211,6 +211,52 @@ Ordered by priority. ✅ means done; the other items are planned.
 | 15 | **Several servers in one RustDeck** | Server switcher, shared bans and admins. |
 | 16 | **Linux support** | Ubuntu with systemd and ufw. |
 | 17 | **Server listing sites** | rust-servers.net vote rewards, BattleMetrics links. |
+| 18 | **FiveM (GTA V) support** | A second game behind a game adapter. See section 5d. |
+
+---
+
+## 5d. Multi-game support: FiveM
+
+**Goal:** the same dashboard (logins, team roles, backups, schedules, alerts, remote access, Windows installer) runs a
+**FiveM (FXServer)** server as well as Rust. About half of the backend works for any game already. The other half calls Rust
+directly: WebRCON, SteamCMD, SteamIDs, convars, Oxide/Carbon and wipes.
+
+### How FiveM differs (research summary)
+
+| Topic | Rust (today) | FiveM |
+|---|---|---|
+| **Server files** | SteamCMD app 258550, build IDs | FXServer build zip from `runtime.fivem.net` (Windows builds), pinned to a version. No SteamCMD. |
+| **License** | None | A **Cfx.re license key** (`sv_licenseKey`) the owner creates at keymaster.fivem.net. The wizard asks for it. |
+| **Config** | `server.cfg` with convars | Its own `server.cfg`: `sv_hostname`, `sv_maxclients`, `set`/`sets`, `endpoint_add_tcp/udp`, `ensure <resource>` |
+| **Ports** | 28015 UDP, 28016/28082 TCP | **30120 TCP + UDP** |
+| **Console/commands** | WebRCON (WebSocket, JSON) | FiveM's RCON is Quake-style UDP. It is simpler and safer to write to FXServer's **stdin** and read stdout, because RustDeck starts the process anyway. |
+| **Stats** | `serverinfo`, `playerlist` | HTTP on the game port: `/info.json`, `/dynamic.json`, `/players.json`. There's no server FPS or entity count; use player count, ping, CPU and RAM. |
+| **Player IDs** | SteamID64 only | Several identifiers per player: `license:`, `fivem:`, `discord:`, `steam:` (hex), `ip:`. Steam is optional. |
+| **Bans/admins** | Built into the game (`ban`, `ownerid`, `bans.cfg`) | **No built-in bans.** Admin rights use ACE permissions (`add_principal`, `add_ace`). |
+| **Mods** | Oxide/Carbon + uMod `.cs` plugins | **Resources** (Lua/JS/C# folders) turned on with `ensure`. Roleplay servers usually add a framework (ESX, QBCore, Qbox) and a **MySQL/MariaDB** database (oxmysql). |
+| **Wipes** | Monthly force wipe | Not a thing. Hide wipe features. |
+| **Existing panel** | — | **txAdmin** ships with FXServer and is free. RustDeck's pitch has to be: one dashboard for several games, the easy Windows VPS setup, and the team/remote-access model. |
+
+### Phases
+
+| Phase | Deliverable | Rough effort |
+|---|---|---|
+| **F1. Game adapter** | A `GameAdapter` interface: `install`, `checkUpdate`, `buildLaunchArgs`, `writeConfig`, `isGameProcess`, `sendCommand`, `pollStats`, `listPlayers`, `kick`, `ban`, `unban`, `setRole`, `gracefulStop`, `saveCommand`, `ports`, plus `features` flags (`wipes`, `steamScreening`, `frameworks`, `centralBans`, …). | 1 day |
+| **F2. Move Rust behind it** | Move the Rust code into `backend/src/games/rust/` **without changing behaviour**. Every direct `rcon.command(...)` call (app, players, config, schedule, banlists, backups, perms, plugins, ops, stats) goes through the adapter. All existing tests against the fake Rust server must still pass. | 2–3 days |
+| **F3. Game choice and identity** | The game type lives in settings and the setup wizard's first step. Player records get a **primary ID plus a list of identifiers** instead of the SteamID regex. The UI shows or hides pages and wizard steps from `features` (no Wipes, Steam screening or Oxide for FiveM). | 2 days |
+| **F4. FiveM adapter: core** | Download and update FXServer builds, write `server.cfg`, license-key step, start/stop through stdin (`quit`), live console, stats and players from the HTTP endpoints, firewall rules for 30120. | 3 days |
+| **F5. FiveM bans and admins** | A small bundled **`rustdeck` Lua resource**: rejects banned players in `playerConnecting` (connect deferrals), reports joins and leaves, and runs kicks. It talks to RustDeck over a token-protected route on 127.0.0.1. Admins and moderators are mapped to ACE groups. Shared ban lists run over the existing RustDeck feed links. | 2–3 days |
+| **F6. Resources manager** | The Plugins page for FiveM: list, upload (zip), `ensure`/stop/restart resources live, edit resource configs. | 2 days |
+| **F7. Frameworks and database** *(optional)* | Install MariaDB, and one-click ESX / QBCore / Qbox recipes. Database dumps go into backups. | 3–5 days |
+| **F8. Dev and docs** | `dev/fake-fivem-server.mjs` (stdin console + `/players.json`), README section, rename user-facing "Rust" text where it is generic. | 1 day |
+
+**Order:** F1–F3 are a safe refactor that is worth doing even before FiveM. **FiveM MVP = F1 to F5.**
+Running Rust and FiveM **at the same time** depends on tier 4 item 15 (several servers in one RustDeck), because today there is one
+`rcon`, one `stats` and one `ServerManager`.
+
+**To verify on a real FXServer:** stdin commands on Windows when started without a console window, the shape of `/players.json`, build
+download URLs and the "latest recommended" lookup, and deferral behaviour when RustDeck is down. If RustDeck is down, let players join, the
+same as with Rust bans.
 
 ---
 
@@ -223,12 +269,15 @@ Ordered by priority. ✅ means done; the other items are planned.
 | A Rust update breaks Oxide or Carbon plugins | Back up before every update. Show plugin load errors from the console on the Plugins page. |
 | The forced wipe time shifts | Watch for the new build instead of relying on a fixed time |
 | RCON exposed to the internet | Bind it locally, use a strong generated password, warn if it is made public |
+| The game adapter refactor breaks Rust features | Do F2 as a behaviour-free move, run the full fake-server test pass before starting F4 |
+| FiveM owners already use txAdmin | Focus on what RustDeck does better (one dashboard for several games, Windows VPS setup, team access), and don't copy txAdmin's features one by one |
 
 ---
 
 ## 7. Existing tools (for reference and inspiration)
 - **RustAdmin**: a desktop RCON tool. Commercial; good inspiration for the player management screens.
 - **BattleMetrics**: hosted RCON, ban lists and analytics.
+- **txAdmin**: FiveM's official web panel, bundled with FXServer. The main competitor for FiveM support.
 - **LinuxGSM, AMP, Pterodactyl, PufferPanel**: general game-server panels. They are powerful but harder to use, and this project's selling point is simplicity.
 
 ---
