@@ -46,6 +46,10 @@ function open(): DatabaseSync {
     CREATE INDEX IF NOT EXISTS chat_steam ON chat (steam_id, ts);
     CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, steam_id TEXT, author TEXT, kind TEXT, text TEXT);
     CREATE INDEX IF NOT EXISTS notes_steam ON notes (steam_id, ts);
+    CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, reporter_id TEXT, reporter_name TEXT,
+      target_id TEXT, target_name TEXT, type TEXT, subject TEXT, message TEXT, closed_at INTEGER, closed_by TEXT);
+    CREATE INDEX IF NOT EXISTS reports_target ON reports (target_id, ts);
+    CREATE INDEX IF NOT EXISTS reports_open ON reports (closed_at, ts);
   `);
   return db;
 }
@@ -257,6 +261,79 @@ export function deleteNote(steamId: string, id: number): boolean {
 
 export function warningCount(steamId: string): number {
   return safe(() => Number((open().prepare("SELECT COUNT(*) AS n FROM notes WHERE steam_id = ? AND kind = 'warning'").get(steamId) as { n: number }).n), 0);
+}
+
+// ---------- F7 player reports ----------
+
+export interface Report {
+  id: number;
+  ts: number;
+  reporterId: string;
+  reporterName: string;
+  targetId: string;
+  targetName: string;
+  type: string;
+  subject: string;
+  message: string;
+  closedAt: number | null;
+  closedBy: string | null;
+}
+
+export function addReport(r: Omit<Report, 'id' | 'closedAt' | 'closedBy'>): number | null {
+  return safe(() => {
+    const res = open()
+      .prepare('INSERT INTO reports (ts, reporter_id, reporter_name, target_id, target_name, type, subject, message) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(r.ts, r.reporterId, r.reporterName.slice(0, 64), r.targetId, r.targetName.slice(0, 64), r.type.slice(0, 40), r.subject.slice(0, 200), r.message.slice(0, 2000));
+    return Number(res.lastInsertRowid);
+  }, null);
+}
+
+const REPORT_COLS = `id, ts, reporter_id AS reporterId, reporter_name AS reporterName, target_id AS targetId, target_name AS targetName,
+  type, subject, message, closed_at AS closedAt, closed_by AS closedBy`;
+const toReport = (r: Record<string, unknown>): Report => ({
+  ...(r as unknown as Report),
+  id: Number(r.id),
+  ts: Number(r.ts),
+  closedAt: r.closedAt === null ? null : Number(r.closedAt),
+});
+
+export function listReports(filter: { open?: boolean; targetId?: string; limit?: number } = {}): Report[] {
+  return safe(() => {
+    const where: string[] = [];
+    const args: (string | number)[] = [];
+    if (filter.open) where.push('closed_at IS NULL');
+    if (filter.targetId) {
+      where.push('target_id = ?');
+      args.push(filter.targetId);
+    }
+    const sql = `SELECT ${REPORT_COLS} FROM reports ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ts DESC LIMIT ?`;
+    return (open().prepare(sql).all(...args, filter.limit ?? 300) as Record<string, unknown>[]).map(toReport);
+  }, []);
+}
+
+export function setReportClosed(id: number, closed: boolean, by: string): boolean {
+  return safe(
+    () =>
+      open()
+        .prepare('UPDATE reports SET closed_at = ?, closed_by = ? WHERE id = ?')
+        .run(closed ? Date.now() : null, closed ? by.slice(0, 40) : null, id).changes > 0,
+    false,
+  );
+}
+
+/** How many different players reported this one in the last `days` days. */
+export function reportersAgainst(targetId: string, days = 30): number {
+  return safe(
+    () =>
+      Number(
+        (open().prepare('SELECT COUNT(DISTINCT reporter_id) AS n FROM reports WHERE target_id = ? AND ts >= ?').get(targetId, Date.now() - days * DAY) as { n: number }).n,
+      ),
+    0,
+  );
+}
+
+export function openReportCount(): number {
+  return safe(() => Number((open().prepare('SELECT COUNT(*) AS n FROM reports WHERE closed_at IS NULL').get() as { n: number }).n), 0);
 }
 
 // ---------- performance alerts ----------

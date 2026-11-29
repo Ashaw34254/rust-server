@@ -1,3 +1,4 @@
+import { reportsAgainst } from './reports.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { alert, plain } from './alerts.js';
@@ -212,6 +213,7 @@ export function playerProfile(steamIdIn: unknown) {
     chat: chatFor(steamId, 200),
     notes: notesFor(steamId),
     warnings: warningCount(steamId),
+    reports: reportsAgainst(steamId),
   };
 }
 

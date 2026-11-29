@@ -6,6 +6,7 @@ import type {
   BanListsInfo,
   BanSource,
   ConvarInfo,
+  ReportsInfo,
   OffsiteState,
   RemoteBackup,
   CurrentMap,
@@ -182,6 +183,9 @@ export const api = {
   mapLookup: (size: number, seed: number) => call<MapLookup>('GET', `/api/map/lookup?size=${size}&seed=${seed}`),
   generateMap: (size: number, seed: number) => call<MapLookup>('POST', '/api/map/generate', { size, seed }),
   setNextMap: (m: { size: number; seed: number } | null) => call('POST', '/api/map/next', m ?? {}),
+
+  reports: (all: boolean) => call<ReportsInfo>('GET', `/api/reports${all ? '?all=1' : ''}`),
+  closeReport: (id: number, closed: boolean) => call('POST', `/api/reports/${id}/close`, { closed }),
 
   players: () => call<PlayersOverview>('GET', '/api/players'),
   kick: (steamId: string, reason: string) => call('POST', '/api/players/kick', { steamId, reason }),

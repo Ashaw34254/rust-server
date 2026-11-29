@@ -5,6 +5,7 @@ import { lookupBan } from './banlists.js';
 import { errorMessage, HttpError } from './errors.js';
 import { integrations } from './integrations.js';
 import { log, logBus, type LogLine } from './logs.js';
+import { reportersAgainst } from './history.js';
 import { paths } from './paths.js';
 import { stats, type Player } from './stats.js';
 
@@ -163,6 +164,9 @@ function computeFlags(r: ScreeningRecord): string[] {
   const hit = lookupBan(r.steamId);
   if (hit) flags.push(`On ban list "${hit.source}": ${hit.reason || 'no reason given'}`);
   if (r.antihack.count > 0) flags.push(`${r.antihack.count} AntiHack violation${r.antihack.count === 1 ? '' : 's'}`);
+  // One report can be a grudge. Several different players reporting the same person is a signal.
+  const reporters = reportersAgainst(r.steamId);
+  if (reporters >= 2) flags.push(`Reported (F7) by ${reporters} players in 30 days`);
   return flags;
 }
 
@@ -256,4 +260,11 @@ logBus.on('line', (line: LogLine) => {
 
 export function flushScreening(): void {
   save();
+}
+
+/** After a new F7 report: recompute the target's flags (being reported by several players is one). */
+export function refreshAfterReport(steamId: string, name: string): void {
+  const r = record(steamId, name);
+  r.flags = computeFlags(r);
+  dirty = true;
 }

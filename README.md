@@ -46,6 +46,7 @@ are kept, and a running Rust server keeps running. **Uninstalling:** run
 - **Console**: live server log, chat, and a command box
 - **Map**: the current map and previews of new seeds through RustMaps (free API key). Pick a previewed map and the next wipe uses it
 - **Security**:
+  - F7 reports inbox: what players reported, who else reported the same person, close/reopen
   - Flagged players: Steam game/VAC bans and account age, ban-list hits, AntiHack violations, with combat log review
   - Shared ban lists through Rust's official centralized-ban check: your other RustDeck servers via a private pinned link, Server Armour or any Rust-format URL, JSON list URLs, and bans.cfg/CSV/JSON imports
   - Steam Web API key and Discord alerts

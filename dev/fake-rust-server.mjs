@@ -189,6 +189,18 @@ function handle(cmd) {
     case 'fake.join':
       joinQueue.push({ id: rest[0], name: rest[1] ?? 'Tester', joined: Date.now() });
       return 'queued';
+    // `fake.report <reporterId> <targetId> <type> <message…>`: an F7 report, as Rust sends it to RCON.
+    case 'fake.report': {
+      const [from, to, type, ...words] = rest;
+      broadcast('Report', JSON.stringify({ PlayerId: from, PlayerName: nameOf(from), TargetId: to, TargetName: nameOf(to), Subject: `${type} report`, Message: words.join(' '), Type: type }));
+      return 'ok';
+    }
+    // `fake.cheatreport <reporterId> <targetId> <text…>`: the older cheat report, which only shows in the log.
+    case 'fake.cheatreport': {
+      const [from, to, ...words] = rest;
+      log(`${nameOf(from)}[${from}] reported ${to}: ${words.join(' ')}`);
+      return 'ok';
+    }
     case 'combatlog':
       return `time  attacker  target  weapon  ammo  area  distance\n12.3s  ${rest[0]}  NakedBob  rifle.ak  ammo.rifle  head  187.4m\n14.1s  ${rest[0]}  Bushman  rifle.ak  ammo.rifle  head  201.9m`;
     case 'fake.antihack': {

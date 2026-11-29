@@ -30,6 +30,7 @@ import {
 import { audit, readAudit } from './audit.js';
 import { discordBot } from './discordBot.js';
 import { downloadRemote, listRemote, offsiteState, queueUpload, testOffsite } from './offsite.js';
+import { closeReport, reportsView } from './reports.js';
 import { currentMap, generateMap, lookupMap, setNextMap } from './maps.js';
 import { errorMessage, HttpError } from './errors.js';
 import { installedBuildId, isServerInstalled, jobs, startInstallJob } from './installer.js';
@@ -246,6 +247,7 @@ function requiredRole(method: string, url: string): Role {
     '/api/auth/signout-all',
   ];
   if (method === 'POST' && /^\/api\/players\/\d{17}\/notes$/.test(url)) return 'moderator'; // notes + warnings
+  if (method === 'POST' && /^\/api\/reports\/\d+\/close$/.test(url)) return 'moderator'; // handling F7 reports
   return moderatorWrites.includes(url) ? 'moderator' : 'admin';
 }
 
@@ -745,6 +747,13 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
   app.delete<{ Params: { name: string } }>('/api/config/convars/:name', async (req) => resetConvar(req.params.name));
   app.get('/api/config/raw', async () => rawConfig());
   app.put('/api/config/raw', async (req) => saveRawConfig((req.body as { text?: unknown })?.text));
+
+  // ----- F7 reports -----
+  app.get<{ Querystring: { all?: string } }>('/api/reports', async (req) => reportsView(req.query.all === '1'));
+  app.post<IdParams>('/api/reports/:id/close', async (req) => {
+    closeReport(req.params.id, (req.body as { closed?: unknown })?.closed !== false, req.user!.username);
+    return { ok: true };
+  });
 
   // ----- map previews (RustMaps) -----
   app.get('/api/map', async () => currentMap());

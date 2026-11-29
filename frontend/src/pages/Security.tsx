@@ -1,11 +1,91 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { openProfile } from '../components/PlayerProfile';
-import type { BanListsInfo, BanSource, FlaggedPlayer, IntegrationsInfo, UserRole } from '../types';
+import type { BanListsInfo, BanSource, FlaggedPlayer, IntegrationsInfo, ReportsInfo, UserRole } from '../types';
 import { ROLE_RANK } from '../types';
 import { Badge, Button, Card, CopyText, ErrorBox, Field, Modal, Notice, TextInput, inputClass, useAction } from '../ui';
 
 const fmt = (ts: number) => new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+// ---------- F7 reports ----------
+
+function ReportsCard() {
+  const [all, setAll] = useState(false);
+  const [data, setData] = useState<ReportsInfo | null>(null);
+  const { busy, error, run } = useAction();
+  const reload = useCallback(() => {
+    api.reports(all).then(setData).catch(() => {});
+  }, [all]);
+  useEffect(() => {
+    reload();
+    const t = window.setInterval(reload, 30_000);
+    return () => window.clearInterval(t);
+  }, [reload]);
+
+  return (
+    <Card
+      title={`Player reports (F7)${data?.open ? ` · ${data.open} open` : ''}`}
+      actions={
+        <label className="flex items-center gap-2 text-sm text-neutral-400">
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
+          Show closed
+        </label>
+      }
+    >
+      {!data ? (
+        <p className="text-sm text-neutral-500">Loading…</p>
+      ) : data.reports.length === 0 ? (
+        <p className="text-sm text-neutral-500">
+          {all ? 'No reports yet.' : 'No open reports.'} When a player presses F7 in-game and reports someone, it shows up here.
+        </p>
+      ) : (
+        <ul className="divide-y divide-neutral-800">
+          {data.reports.map((r) => (
+            <li key={r.id} className={`py-3 text-sm ${r.closedAt ? 'opacity-60' : ''}`}>
+              <div className="flex flex-wrap items-start gap-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button className="font-medium text-sky-300 hover:underline" onClick={() => openProfile(r.targetId)}>
+                      {r.targetName}
+                    </button>
+                    {r.targetOnline && <Badge tone="ok">Online</Badge>}
+                    {r.type && <Badge>{r.type}</Badge>}
+                    {r.reportersAgainst >= 2 && <Badge tone="bad">Reported by {r.reportersAgainst} players</Badge>}
+                    {r.targetFlags
+                      .filter((f) => !f.startsWith('Reported'))
+                      .slice(0, 3)
+                      .map((f) => (
+                        <Badge key={f} tone="warn">
+                          {f}
+                        </Badge>
+                      ))}
+                  </div>
+                  {(r.subject || r.message) && (
+                    <p className="whitespace-pre-wrap text-neutral-200">
+                      {r.subject && <b>{r.subject} </b>}
+                      {r.message}
+                    </p>
+                  )}
+                  <p className="text-xs text-neutral-500">
+                    {fmt(r.ts)} · by{' '}
+                    <button className="hover:underline" onClick={() => openProfile(r.reporterId)}>
+                      {r.reporterName}
+                    </button>
+                    {r.closedAt && ` · closed by ${r.closedBy}`}
+                  </p>
+                </div>
+                <Button disabled={busy} onClick={() => void run(() => api.closeReport(r.id, !r.closedAt)).then(reload)}>
+                  {r.closedAt ? 'Reopen' : 'Close'}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ErrorBox message={error} />
+    </Card>
+  );
+}
 
 // ---------- flagged players ----------
 
@@ -569,6 +649,7 @@ export function SecurityPage({ role, serverOnline }: { role: UserRole; serverOnl
 
   return (
     <div className="space-y-6">
+      <ReportsCard />
       <FlaggedCard online={serverOnline} hasSteamKey={isOwner ? !!integrations?.steamApiKey : true} />
       {ROLE_RANK[role] >= ROLE_RANK.admin && <BanListsCard />}
       {isOwner && integrations && <IntegrationsCards info={integrations} reload={reload} />}

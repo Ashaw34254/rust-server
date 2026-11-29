@@ -240,6 +240,26 @@ export interface PlayerProfile {
   chat: { ts: number; name: string; channel: string; message: string }[];
   notes: PlayerNote[];
   warnings: number;
+  reports: PlayerReport[];
+}
+
+export interface PlayerReport {
+  id: number;
+  ts: number;
+  reporterId: string;
+  reporterName: string;
+  targetId: string;
+  targetName: string;
+  type: string;
+  subject: string;
+  message: string;
+  closedAt: number | null;
+  closedBy: string | null;
+}
+
+export interface ReportsInfo {
+  open: number;
+  reports: (PlayerReport & { reportersAgainst: number; targetFlags: string[]; targetOnline: boolean })[];
 }
 
 export interface PermGroup {

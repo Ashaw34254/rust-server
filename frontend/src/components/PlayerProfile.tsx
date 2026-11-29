@@ -227,6 +227,34 @@ export function PlayerProfileView({ steamId, role, onBack }: { steamId: string; 
         </div>
       </div>
 
+      {p.reports.length > 0 && (
+        <Card title={`F7 reports against this player (${p.reports.length})`}>
+          <ul className="space-y-2 text-sm">
+            {p.reports.map((r) => (
+              <li key={r.id} className="rounded-lg border border-neutral-800 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
+                  <span>{when(r.ts)}</span>
+                  <span>
+                    by{' '}
+                    <button className="text-sky-300 hover:underline" onClick={() => openProfile(r.reporterId)}>
+                      {r.reporterName}
+                    </button>
+                  </span>
+                  {r.type && <Badge>{r.type}</Badge>}
+                  {r.closedAt ? <Badge tone="ok">Closed by {r.closedBy}</Badge> : <Badge tone="warn">Open</Badge>}
+                </div>
+                {(r.subject || r.message) && (
+                  <p className="mt-1 whitespace-pre-wrap text-neutral-200">
+                    {r.subject && <b>{r.subject} </b>}
+                    {r.message}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <Card title={`Chat (last ${p.chat.length})`}>
         {p.chat.length === 0 ? (
           <p className="text-sm text-neutral-500">No chat recorded in the last 30 days.</p>
