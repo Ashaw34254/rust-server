@@ -171,6 +171,49 @@ C:\RustDeck\
 
 ---
 
+## 5c. v1.5 roadmap
+
+Ordered by priority. ✅ means done; the other items are planned.
+
+**Tier 1: harden v1.0**
+
+| # | Item | Notes |
+|---|---|---|
+| 1 | **Verify on real RustDedicated** | AntiHack lines, `server.bansServerEndpoint`, `combatlog`, force-wipe build detection, Oxide/Carbon loading. Fix the code wherever the fake server got something wrong. Needs the VPS. |
+| 2 | ✅ **History that survives restarts** | SQLite through Node's built-in `node:sqlite` (no extra native dependency). Server metrics kept 30 days (30-second samples, thinned to 5-minute averages after 24 hours), operation/task history, player sessions. Charts get 24h / 7d / 30d ranges. |
+| 3 | **Self-update** | "RustDeck x.y is available → Update", reusing the installer's upgrade path. Needs a place to publish releases (e.g. GitHub Releases). |
+
+**Tier 2: bigger wins**
+
+| # | Item | Notes |
+|---|---|---|
+| 4 | **Two-way Discord bot** | In-game ↔ Discord chat bridge, staff slash commands (`/status`, `/kick`, `/ban`, `/restart`), and a live status message (players, next wipe, connect command). Needs a bot token. |
+| 5 | **Wipe announcements** | Post to Discord and in-game at 24h / 1h / when the wipe is live, with the new map. |
+| 6 | **Map viewer** | Current map, and seed previews before a wipe, through the RustMaps API (needs a free key). |
+| 7 | **Off-site backups** | Upload to Cloudflare R2, S3 or Backblaze B2 (any S3-compatible service) after each backup, with its own retention. |
+| 8 | ✅ **Performance alerts** | Discord alerts for low FPS, high RAM, a fast-growing entity count or low disk space, each with a suggested fix. |
+
+**Tier 3: admin quality of life**
+
+| # | Item | Notes |
+|---|---|---|
+| 9 | ✅ **Oxide/Carbon permissions editor** | Groups, users and permissions in a UI. |
+| 10 | **F7 reports inbox** | If Rust exposes reports to the server (to verify), linked to flagged players. |
+| 11 | ✅ **Player profile page** | Sessions, aliases, Steam info, combat log, chat history, notes, warnings, bans. |
+| 12 | ✅ **Advanced config editor** | Full `server.cfg` and convars with search, plus custom maps (`levelurl`). |
+| 13 | **Chat moderation** | Word filter, auto-mute, searchable chat logs. |
+
+**Tier 4: reach**
+
+| # | Item | Notes |
+|---|---|---|
+| 14 | **Let's Encrypt with your domain** | No browser warning, easier for moderators. |
+| 15 | **Several servers in one RustDeck** | Server switcher, shared bans and admins. |
+| 16 | **Linux support** | Ubuntu with systemd and ufw. |
+| 17 | **Server listing sites** | rust-servers.net vote rewards, BattleMetrics links. |
+
+---
+
 ## 6. Risks and how to handle them
 
 | Risk | Plan |

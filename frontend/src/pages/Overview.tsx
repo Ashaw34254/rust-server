@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { LineChart } from '../LineChart';
-import type { HistoryPoint, LiveStats, LogLine, Status, SystemInfo } from '../types';
+import type { HistoryPoint, HistoryRange, LiveStats, LogLine, Status, SystemInfo } from '../types';
 import { Button, Card, ErrorBox, formatDuration, ProgressBar, StatePill, useAction } from '../ui';
 
 function useNow(intervalMs = 1000) {
@@ -226,14 +226,72 @@ function StatsTiles({ stats, online }: { stats: LiveStats; online: boolean }) {
   );
 }
 
+const RANGES: { id: HistoryRange; label: string; spanMs: number; gapMs: number }[] = [
+  { id: '24h', label: '24 hours', spanMs: 24 * 3_600_000, gapMs: 5 * 60_000 },
+  { id: '7d', label: '7 days', spanMs: 7 * 86_400_000, gapMs: 75 * 60_000 },
+  { id: '30d', label: '30 days', spanMs: 30 * 86_400_000, gapMs: 5 * 3_600_000 },
+];
+
 function ChartsCard({ history }: { history: HistoryPoint[] }) {
+  const [range, setRange] = useState<HistoryRange>('24h');
+  const [stored, setStored] = useState<HistoryPoint[] | null>(null);
+  const r = RANGES.find((x) => x.id === range)!;
+
+  // 24 h comes live over the WebSocket. Longer ranges come from the history database.
+  useEffect(() => {
+    if (range === '24h') return setStored(null);
+    let cancelled = false;
+    api
+      .history(range)
+      .then((d) => !cancelled && setStored(d.points))
+      .catch(() => !cancelled && setStored([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [range]);
+
+  const points = range === '24h' ? history : (stored ?? []);
+  const series = (pick: (h: HistoryPoint) => number | null) =>
+    points.filter((h) => pick(h) !== null).map((h) => ({ ts: h.ts, value: pick(h) as number }));
+  const common = { spanMs: r.spanMs, gapMs: r.gapMs };
+
   return (
-    <Card title="Last 24 hours">
-      <div className="grid gap-6 md:grid-cols-2">
-        <LineChart title="Players" points={history.map((h) => ({ ts: h.ts, value: h.players }))} minMax={10} />
-        <LineChart title="Server FPS" points={history.map((h) => ({ ts: h.ts, value: h.fps }))} minMax={60} />
-      </div>
-      <p className="mt-3 text-xs text-neutral-500">Recorded every 30 seconds while the server is online. Resets when RustDeck restarts.</p>
+    <Card
+      title={`Last ${r.label}`}
+      actions={
+        <div className="flex gap-1" role="group" aria-label="Time range">
+          {RANGES.map((x) => (
+            <button
+              key={x.id}
+              onClick={() => setRange(x.id)}
+              aria-pressed={range === x.id}
+              className={`rounded-lg px-2.5 py-1 text-xs ${range === x.id ? 'bg-neutral-700 text-white' : 'bg-neutral-900 text-neutral-400 hover:text-white'}`}
+            >
+              {x.id}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {range !== '24h' && stored === null ? (
+        <p className="text-sm text-neutral-500">Loading…</p>
+      ) : (
+        <div className="grid gap-6 md:grid-cols-2">
+          <LineChart title={range === '24h' ? 'Players' : 'Players (peak)'} points={series((h) => h.players)} minMax={10} {...common} />
+          <LineChart title="Server FPS" points={series((h) => h.fps)} minMax={60} {...common} />
+          <LineChart
+            title="Memory (GB)"
+            points={series((h) => (h.ramMb === null ? null : h.ramMb / 1024))}
+            format={(v) => v.toFixed(1)}
+            minMax={4}
+            {...common}
+          />
+          <LineChart title="CPU (% of this machine)" points={series((h) => h.cpu)} minMax={25} {...common} />
+        </div>
+      )}
+      <p className="mt-3 text-xs text-neutral-500">
+        Recorded every 30 seconds while the server is online and kept for 30 days{range !== '24h' && ' (shown as averages; players as the peak)'}.
+      </p>
     </Card>
   );
 }

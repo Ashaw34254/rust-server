@@ -121,6 +121,23 @@ export function SettingsPage({
               <Button onClick={() => set('seed', randomSeed())}>Random</Button>
             </div>
           </Field>
+          <div className="md:col-span-2">
+            <Field
+              label="Custom map (optional)"
+              hint={
+                form.levelUrl
+                  ? 'Using a custom map: the size and seed above are ignored. A new map needs a map wipe (Schedule → Wipe).'
+                  : 'Paste a direct download link to a .map file (e.g. from RustMaps or a custom map maker) to use it instead of a generated map.'
+              }
+            >
+              <input
+                {...text('levelUrl')}
+                placeholder="https://…/mymap.map"
+                className={`${inputClass} font-mono`}
+                aria-label="Custom map URL"
+              />
+            </Field>
+          </div>
         </div>
       </Card>
 

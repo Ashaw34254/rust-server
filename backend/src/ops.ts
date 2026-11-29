@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { alert } from './alerts.js';
 import { createBackup } from './backups.js';
+import { addOp } from './history.js';
 import { errorMessage, HttpError } from './errors.js';
 import { installedBuildId, jobs, latestBuildId, runJob, updateServerFiles } from './installer.js';
 import { log } from './logs.js';
@@ -131,6 +132,7 @@ class Operations extends EventEmitter {
           throw err;
         }
       } finally {
+        if (this.last) addOp(this.last.label, this.last.ok, this.last.message);
         this.current = null;
         this.cancelRequested = false;
         this.emit('change');

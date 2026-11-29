@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
+import { openProfile } from '../components/PlayerProfile';
 import type { BanListsInfo, BanSource, FlaggedPlayer, IntegrationsInfo, UserRole } from '../types';
 import { ROLE_RANK } from '../types';
 import { Badge, Button, Card, CopyText, ErrorBox, Field, Modal, Notice, TextInput, inputClass, useAction } from '../ui';
@@ -68,7 +69,9 @@ function FlaggedCard({ online, hasSteamKey }: { online: boolean; hasSteamKey: bo
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{p.name}</span>
+                  <button className="font-medium hover:underline" onClick={() => openProfile(p.steamId)}>
+                    {p.name}
+                  </button>
                   <a
                     href={p.steam?.profileUrl ?? `https://steamcommunity.com/profiles/${p.steamId}`}
                     target="_blank"

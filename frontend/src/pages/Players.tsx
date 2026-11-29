@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
+import { openProfile } from '../components/PlayerProfile';
 import { ROLE_RANK, type PlayersOverview, type Role, type UserRole } from '../types';
 import { Badge, Button, Card, CopyText, ErrorBox, Field, Modal, Notice, TextInput, formatDuration, inputClass, useAction } from '../ui';
 
@@ -192,7 +193,9 @@ export function PlayersPage({ role }: { role: UserRole }) {
               {data.online.map((p) => (
                 <tr key={p.steamId} className="border-t border-neutral-800">
                   <td className="py-2">
-                    <span className="mr-2">{p.name}</span>
+                    <button className="mr-2 hover:underline" onClick={() => openProfile(p.steamId)}>
+                      {p.name}
+                    </button>
                     <RoleBadge role={p.role} />
                     {p.sessions <= 1 && <Badge tone="info">New</Badge>} <FlagBadges flags={p.flags} steam={p.steam} />
                   </td>
@@ -296,9 +299,13 @@ export function PlayersPage({ role }: { role: UserRole }) {
                 {history.map((h) => (
                   <tr key={h.steamId} className="border-t border-neutral-800">
                     <td className="py-2">
-                      <span className="mr-2" title={h.aliases.length ? `Also known as: ${h.aliases.join(', ')}` : undefined}>
+                      <button
+                        className="mr-2 hover:underline"
+                        title={h.aliases.length ? `Also known as: ${h.aliases.join(', ')}` : 'Open profile'}
+                        onClick={() => openProfile(h.steamId)}
+                      >
                         {h.name}
-                      </span>
+                      </button>
                       <RoleBadge role={h.role} />
                       {h.banned && <Badge tone="bad">Banned</Badge>} <FlagBadges flags={h.flags} steam={h.steam} />
                       <div className="font-mono text-xs text-neutral-500">{h.steamId}</div>

@@ -12,6 +12,7 @@ import { dashboardPort as PORT, version } from './runtime.js';
 import { flushScreening } from './screening.js';
 import { server } from './serverManager.js';
 import { getSettings, loadSettings } from './settings.js';
+import { addChat, closeAllSessions, compact, trackSessions } from './history.js';
 import { stats } from './stats.js';
 
 writeLogFile(`RustDeck ${version} starting (pid ${process.pid}, node ${process.version})`);
@@ -52,13 +53,20 @@ try {
 
 setOnlineProvider(() => stats.players.map((p) => p.steamId));
 
+// Long-term history (SQLite in the data folder): player sessions, and tidy old data at startup.
+stats.on('players', (players: { steamId: string; name: string }[]) => trackSessions(players));
+server.on('exited', () => closeAllSessions());
+compact();
+
 // Chat arrives as RCON broadcasts whose Message is JSON.
 rcon.on('broadcast', (b: RconBroadcast) => {
   if (b.type !== 'Chat') return;
   try {
-    const c = JSON.parse(b.message) as { Channel?: number; Username?: string; Message?: string };
+    const c = JSON.parse(b.message) as { Channel?: number; Username?: string; Message?: string; UserId?: string | number };
     const channel = c.Channel === 1 ? 'Team' : 'Global';
     log('chat', `[${channel}] ${c.Username ?? 'Unknown'}: ${c.Message ?? ''}`);
+    // Kept per player for their profile page (30 days).
+    addChat(String(c.UserId ?? ''), c.Username ?? 'Unknown', channel, c.Message ?? '');
   } catch {
     log('chat', b.message);
   }

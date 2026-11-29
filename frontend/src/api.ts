@@ -5,7 +5,14 @@ import type {
   BackupInfo,
   BanListsInfo,
   BanSource,
+  ConvarInfo,
   FlaggedPlayer,
+  HistoryPoint,
+  HistoryRange,
+  OpRecord,
+  PermGroup,
+  PermUser,
+  PlayerProfile,
   IntegrationsInfo,
   TeamUser,
   UserRole,
@@ -129,6 +136,32 @@ export const api = {
   updateTask: (id: string, t: Partial<Task>) => call<Task>('PUT', `/api/schedule/${id}`, t),
   deleteTask: (id: string) => call('DELETE', `/api/schedule/${id}`),
   runTask: (id: string) => call('POST', `/api/schedule/${id}/run`),
+
+  history: (range: HistoryRange) =>
+    call<{ range: HistoryRange; points: HistoryPoint[]; uniquePlayers: { ts: number; players: number }[] }>('GET', `/api/history?range=${range}`),
+  opsHistory: () => call<OpRecord[]>('GET', '/api/history/ops'),
+
+  perms: () => call<{ framework: string; groups: string[]; permissions: Record<string, string[]> }>('GET', '/api/perms'),
+  permGroup: (name: string) => call<PermGroup>('GET', `/api/perms/groups/${encodeURIComponent(name)}`),
+  createPermGroup: (name: string, title: string) => call('POST', '/api/perms/groups', { name, title }),
+  deletePermGroup: (name: string) => call('DELETE', `/api/perms/groups/${encodeURIComponent(name)}`),
+  setGroupPerm: (name: string, perm: string, granted: boolean) =>
+    call<PermGroup>('POST', `/api/perms/groups/${encodeURIComponent(name)}/perm`, { perm, granted }),
+  setGroupMember: (name: string, steamId: string, member: boolean) =>
+    call<PermGroup>('POST', `/api/perms/groups/${encodeURIComponent(name)}/members`, { steamId, member }),
+  permUser: (steamId: string) => call<PermUser>('GET', `/api/perms/users/${steamId}`),
+  setUserPerm: (steamId: string, perm: string, granted: boolean) => call<PermUser>('POST', `/api/perms/users/${steamId}/perm`, { perm, granted }),
+
+  convars: () => call<{ online: boolean; convars: ConvarInfo[] }>('GET', '/api/config/convars'),
+  setConvar: (name: string, value: string) =>
+    call<{ name: string; value: string; applied: boolean; restartNeeded: boolean }>('PUT', '/api/config/convars', { name, value }),
+  resetConvar: (name: string) => call('DELETE', `/api/config/convars/${encodeURIComponent(name)}`),
+  rawConfig: () => call<{ custom: string; managed: string }>('GET', '/api/config/raw'),
+  saveRawConfig: (text: string) => call('PUT', '/api/config/raw', { text }),
+
+  profile: (steamId: string) => call<PlayerProfile>('GET', `/api/players/${steamId}/profile`),
+  addNote: (steamId: string, kind: 'note' | 'warning', text: string) => call<PlayerProfile>('POST', `/api/players/${steamId}/notes`, { kind, text }),
+  deleteNote: (steamId: string, id: number) => call<PlayerProfile>('DELETE', `/api/players/${steamId}/notes/${id}`),
 
   players: () => call<PlayersOverview>('GET', '/api/players'),
   kick: (steamId: string, reason: string) => call('POST', '/api/players/kick', { steamId, reason }),

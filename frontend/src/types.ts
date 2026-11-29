@@ -171,6 +171,75 @@ export interface HistoryPoint {
   ts: number;
   players: number;
   fps: number;
+  cpu: number | null;
+  ramMb: number | null;
+  entities: number;
+}
+
+export type HistoryRange = '24h' | '7d' | '30d';
+
+export interface ConvarInfo {
+  name: string;
+  label: string;
+  description: string;
+  category: string;
+  type: 'bool' | 'int' | 'float' | 'text';
+  default: string;
+  min?: number;
+  max?: number;
+  restart?: boolean;
+  saved: string | null;
+  live: string | null;
+  /** null = unknown (server offline), false = this server doesn't have it. */
+  available: boolean | null;
+}
+
+export interface PlayerNote {
+  id: number;
+  ts: number;
+  author: string;
+  kind: 'note' | 'warning' | 'kick' | 'ban' | 'unban';
+  text: string;
+}
+
+export interface PlayerProfile {
+  steamId: string;
+  name: string;
+  aliases: string[];
+  firstSeen: number | null;
+  lastSeen: number | null;
+  playSeconds: number;
+  visits: number;
+  online: { ping: number; connectedSeconds: number } | null;
+  role: Role | null;
+  ban: { reason: string; until: number | null } | null;
+  flags: string[];
+  steam: FlaggedPlayer['steam'];
+  steamError: string | null;
+  antihack: FlaggedPlayer['antihack'];
+  sessions: { name: string; joined: number; leftAt: number | null }[];
+  chat: { ts: number; name: string; channel: string; message: string }[];
+  notes: PlayerNote[];
+  warnings: number;
+}
+
+export interface PermGroup {
+  name: string;
+  permissions: string[];
+  members: string[];
+}
+
+export interface PermUser {
+  steamId: string;
+  permissions: string[];
+  groups: string[];
+}
+
+export interface OpRecord {
+  ts: number;
+  label: string;
+  ok: boolean;
+  message: string;
 }
 
 export interface SystemInfo {
@@ -189,6 +258,7 @@ export interface Settings {
   maxPlayers: number;
   worldSize: number;
   seed: number;
+  levelUrl: string;
   pve: boolean;
   saveInterval: number;
   port: number;

@@ -70,6 +70,30 @@ function serverinfo() {
   });
 }
 
+// A subset of Rust's convars with their defaults. server.logoimage is left out on purpose so
+// RustDeck's "not on this server" handling gets exercised.
+const convars = new Map(
+  Object.entries({
+    'decay.scale': '1', 'decay.upkeep': 'True', 'server.stability': 'True', 'server.radiation': 'True',
+    'relationshipmanager.maxteamsize': '8', 'server.max_sleeping_bags': '15', 'server.events': 'True',
+    'bradley.enabled': 'True', 'ai.think': 'True', 'server.globalchat': 'True', 'env.progresstime': 'True',
+    'server.bulletdamage': '1', 'server.arrowdamage': '1', 'server.meleedamage': '1', 'server.bleedingdamage': '1',
+    'spawn.min_rate': '0.5', 'spawn.max_rate': '1', 'spawn.min_density': '0.5', 'spawn.max_density': '1',
+    'server.itemdespawn': '300', 'server.corpsedespawn': '300', 'server.idlekick': '30', 'server.idlekickmode': '1',
+    'server.idlekickadmins': 'False', 'server.tags': '', 'fps.limit': '256', 'server.tickrate': '10',
+    'server.combatlogsize': '30', 'server.secure': 'True', 'antihack.enabled': 'True',
+    'antihack.enforcementlevel': '1', 'antihack.maxviolation': '100',
+  }),
+);
+// Like Rust, apply server.cfg at startup (lines "name value").
+try {
+  for (const line of fs.readFileSync(`server/${arg('+server.identity')}/cfg/server.cfg`, 'utf8').split('\n')) {
+    const m = /^\s*([^\s#"]+)\s+"?([^"]*?)"?\s*$/.exec(line);
+    if (m && convars.has(m[1].toLowerCase())) convars.set(m[1].toLowerCase(), m[2]);
+  }
+} catch {}
+if (arg('+server.levelurl')) log(`Loading custom map from ${arg('+server.levelurl')}`);
+
 const bans = new Map();
 let banEndpoint = arg('+server.bansServerEndpoint') ?? '';
 if (banEndpoint) log(`server.bansServerEndpoint: "${banEndpoint}"`);
@@ -92,8 +116,69 @@ const quoted = (cmd) => [...cmd.trim().slice(cmdName(cmd).length).matchAll(/"([^
   }
 }
 
+// --- Oxide-style permissions (oxide.* and c.*), replies shaped like Oxide's ---
+const registeredPerms = ['kits.admin', 'kits.use', 'kits.vip', 'nteleportation.home', 'nteleportation.tpr', 'nteleportation.admin', 'vanish.allow', 'removertool.normal'];
+const groups = new Map([
+  ['default', { title: 'Default', perms: new Set(['kits.use', 'nteleportation.home']), users: new Set() }],
+  ['admin', { title: 'Admin', perms: new Set(['kits.admin', 'vanish.allow']), users: new Set() }],
+]);
+const userPerms = new Map(); // steamId -> Set
+const nameOf = (id) => players.find((p) => p.id === id)?.name ?? 'Unknown';
+
+function permissions(verb, args) {
+  const [a, b, c] = args;
+  if (verb === 'show') {
+    if (a === 'groups') return `Groups:\n${[...groups.keys()].join(', ')}`;
+    if (a === 'perms') return `Permissions:\n${registeredPerms.join(', ')}`;
+    if (a === 'group') {
+      const g = groups.get(b);
+      if (!g) return `Group '${b}' doesn't exist`;
+      const people = [...g.users].map((id) => `${nameOf(id)} (${id})`);
+      return `Group '${b}' players:\n${people.join(', ') || 'No players currently in group'}\nGroup '${b}' permissions:\n${[...g.perms].join(', ') || 'No permissions currently granted'}`;
+    }
+    if (a === 'user') {
+      const mine = [...(userPerms.get(b) ?? [])];
+      const inGroups = ['default', ...[...groups].filter(([, g]) => g.users.has(b)).map(([n]) => n)];
+      return `User '${nameOf(b)}' permissions:\n${mine.join(', ') || 'No permissions currently granted'}\nUser '${nameOf(b)}' groups:\n${[...new Set(inGroups)].join(', ')}`;
+    }
+    return 'Syntax: oxide.show <groups|perms|group|user> [name]';
+  }
+  if (verb === 'grant' || verb === 'revoke') {
+    if (!registeredPerms.includes(c)) return `Permission '${c}' doesn't exist`;
+    if (a === 'group') {
+      const g = groups.get(b);
+      if (!g) return `Group '${b}' doesn't exist`;
+      verb === 'grant' ? g.perms.add(c) : g.perms.delete(c);
+      return `Group '${b}' ${verb === 'grant' ? 'granted' : 'revoked'} permission '${c}'`;
+    }
+    if (a === 'user') {
+      const set = userPerms.get(b) ?? new Set();
+      verb === 'grant' ? set.add(c) : set.delete(c);
+      userPerms.set(b, set);
+      return `Player '${nameOf(b)}' ${verb === 'grant' ? 'granted' : 'revoked'} permission '${c}'`;
+    }
+  }
+  if (verb === 'group') {
+    if (a === 'add') {
+      if (groups.has(b)) return `Group '${b}' already exists`;
+      groups.set(b, { title: c ?? b, perms: new Set(), users: new Set() });
+      return `Group '${b}' created`;
+    }
+    if (a === 'remove') return groups.delete(b) ? `Group '${b}' deleted` : `Group '${b}' doesn't exist`;
+  }
+  if (verb === 'usergroup') {
+    const g = groups.get(c);
+    if (!g) return `Group '${c}' doesn't exist`;
+    a === 'add' ? g.users.add(b) : g.users.delete(b);
+    return `Player '${nameOf(b)}' ${a === 'add' ? 'added to' : 'removed from'} group '${c}'`;
+  }
+  return 'Invalid syntax';
+}
+
 function handle(cmd) {
   const [name, ...rest] = cmd.trim().split(/\s+/);
+  const permCmd = /^(?:oxide|c)\.(show|grant|revoke|group|usergroup)$/i.exec(name);
+  if (permCmd) return permissions(permCmd[1].toLowerCase(), quoted(cmd));
   switch (name.toLowerCase()) {
     case 'server.bansserverendpoint':
       banEndpoint = (quoted(cmd)[0] ?? '').trim();
@@ -182,8 +267,15 @@ function handle(cmd) {
     case 'c.reload':
       log(`Loaded plugin ${rest[0]} v1.0.0 by fake`);
       return `Reloaded plugin ${rest[0]}`;
-    default:
+    default: {
+      // Convars: `name` reads, `name value` sets, both answer `name: "value"` like Rust.
+      const key = name.toLowerCase();
+      if (convars.has(key)) {
+        if (rest.length) convars.set(key, (quoted(cmd)[0] ?? rest.join(' ')).replace(/^"|"$/g, ''));
+        return `${key}: "${convars.get(key)}"`;
+      }
       return `Command not found: ${name}`;
+    }
   }
 }
 

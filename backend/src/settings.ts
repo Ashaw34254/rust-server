@@ -20,6 +20,11 @@ export const settingsSchema = z
     maxPlayers: z.number().int().min(1).max(500),
     worldSize: z.number().int().min(1000).max(6000),
     seed: z.number().int().min(0).max(2147483647),
+    /** Custom map download URL (server.levelurl). Empty = procedural map from seed + size. */
+    levelUrl: z
+      .string()
+      .max(500)
+      .regex(/^(|https?:\/\/[^\s"]+)$/, 'must be an http(s) link to the .map file (no spaces or quotes)'),
     pve: z.boolean(),
     saveInterval: z.number().int().min(60).max(3600),
     port,
@@ -62,6 +67,7 @@ function defaults(): Settings {
     maxPlayers: 50,
     worldSize: 3500,
     seed: crypto.randomInt(1, 2147483647),
+    levelUrl: '',
     pve: false,
     saveInterval: 300,
     port: 28015,

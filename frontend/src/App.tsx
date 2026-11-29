@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import { PlayerProfileView } from './components/PlayerProfile';
 import { MyAccountPanel, RoleBadge } from './components/Team';
 import { BackupsPage } from './pages/Backups';
 import { ConsolePage } from './pages/Console';
 import { LoginPage } from './pages/Login';
 import { OverviewPage } from './pages/Overview';
 import { PlayersPage } from './pages/Players';
+import { ConfigPage } from './pages/Config';
+import { PermissionsPage } from './pages/Permissions';
 import { PluginsPage } from './pages/Plugins';
 import { OpBanner, SchedulePage } from './pages/Schedule';
 import { SecurityPage } from './pages/Security';
@@ -22,6 +25,8 @@ const TABS: { id: string; min: UserRole }[] = [
   { id: 'Security', min: 'moderator' },
   { id: 'Console', min: 'moderator' },
   { id: 'Plugins', min: 'admin' },
+  { id: 'Permissions', min: 'admin' },
+  { id: 'Config', min: 'admin' },
   { id: 'Schedule', min: 'admin' },
   { id: 'Backups', min: 'admin' },
   { id: 'Settings', min: 'admin' },
@@ -53,6 +58,18 @@ function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () =
     sessionStorage.setItem('rustdeck.tab', t);
     window.scrollTo(0, 0);
   };
+  // Any page can open a player's profile (it lives on the Players tab).
+  const [profileId, setProfileId] = useState<string | null>(null);
+  useEffect(() => {
+    const open = (e: Event) => {
+      setProfileId((e as CustomEvent<string>).detail);
+      setTab('Players');
+      sessionStorage.setItem('rustdeck.tab', 'Players');
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('rustdeck:profile', open);
+    return () => window.removeEventListener('rustdeck:profile', open);
+  }, []);
 
   const signOut = auth.passwordSet ? (
     <button onClick={() => void api.logout().finally(onAuthChange)} className="shrink-0 rounded-lg px-2 py-1.5 text-sm text-neutral-400 hover:text-white">
@@ -99,7 +116,10 @@ function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () =
           {tabs.map((t) => (
             <button
               key={t.id}
-              onClick={() => go(t.id)}
+              onClick={() => {
+                if (t.id === 'Players') setProfileId(null); // clicking the tab again returns to the list
+                go(t.id);
+              }}
               aria-current={current === t.id ? 'page' : undefined}
               className={`shrink-0 rounded-lg px-3 py-1.5 text-sm ${current === t.id ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'}`}
             >
@@ -114,13 +134,21 @@ function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () =
         {current === 'Overview' ? (
           <OverviewPage status={status} logs={logs} stats={stats} history={history} onOpenConsole={() => go('Console')} />
         ) : current === 'Players' ? (
-          <PlayersPage role={role} />
+          profileId ? (
+            <PlayerProfileView steamId={profileId} role={role} onBack={() => setProfileId(null)} />
+          ) : (
+            <PlayersPage role={role} />
+          )
         ) : current === 'Security' ? (
           <SecurityPage role={role} serverOnline={status.server.state === 'online'} />
         ) : current === 'Console' ? (
           <ConsolePage logs={logs} status={status} canSend={ROLE_RANK[role] >= ROLE_RANK.admin} />
         ) : current === 'Plugins' ? (
           <PluginsPage status={status} />
+        ) : current === 'Permissions' ? (
+          <PermissionsPage status={status} />
+        ) : current === 'Config' ? (
+          <ConfigPage status={status} />
         ) : current === 'Schedule' ? (
           <SchedulePage status={status} />
         ) : current === 'Backups' ? (

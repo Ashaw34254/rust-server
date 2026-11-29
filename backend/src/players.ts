@@ -3,6 +3,7 @@ import path from 'node:path';
 import { alert, plain } from './alerts.js';
 import { errorMessage, HttpError } from './errors.js';
 import { screeningFor } from './screening.js';
+import { addNote, chatFor, deleteNote, notesFor, sessionsFor, warningCount } from './history.js';
 import { log } from './logs.js';
 import { paths } from './paths.js';
 import { rcon } from './rconClient.js';
@@ -157,13 +158,64 @@ function nameFor(steamId: string, given?: unknown): string {
 
 // ---------- actions ----------
 
-export async function kick(steamIdIn: unknown, reasonIn: unknown): Promise<void> {
+export async function kick(steamIdIn: unknown, reasonIn: unknown, by = 'RustDeck'): Promise<void> {
   const steamId = checkId(steamIdIn);
   if (!online()) throw new HttpError(409, 'The server must be online to kick someone.');
-  await runCommand(`kick ${steamId} "${clean(reasonIn) || 'Kicked by an admin'}"`);
+  const reason = clean(reasonIn) || 'Kicked by an admin';
+  await runCommand(`kick ${steamId} "${reason}"`);
+  addNote(steamId, by, 'kick', reason);
 }
 
-export async function ban(steamIdIn: unknown, reasonIn: unknown, hoursIn: unknown, nameIn?: unknown): Promise<void> {
+// ---------- staff notes + the full profile ----------
+
+export function addStaffNote(steamIdIn: unknown, kindIn: unknown, textIn: unknown, by: string) {
+  const steamId = checkId(steamIdIn);
+  if (kindIn !== 'note' && kindIn !== 'warning') throw new HttpError(400, 'Kind must be note or warning.');
+  const text = String(textIn ?? '').trim();
+  if (!text) throw new HttpError(400, 'Write something first.');
+  if (text.length > 1000) throw new HttpError(400, 'Keep it under 1000 characters.');
+  addNote(steamId, by, kindIn, text);
+  if (kindIn === 'warning') log('rustdeck', `${by} warned ${nameFor(steamId)} (${steamId}): ${text}`);
+}
+
+export function removeStaffNote(steamIdIn: unknown, id: unknown): void {
+  const steamId = checkId(steamIdIn);
+  if (!deleteNote(steamId, Number(id))) throw new HttpError(404, 'That note no longer exists (kick/ban records can’t be deleted).');
+}
+
+/** Everything RustDeck knows about one player. */
+export function playerProfile(steamIdIn: unknown) {
+  const steamId = checkId(steamIdIn);
+  ensureLoaded();
+  const r = records.get(steamId);
+  const live = stats.players.find((p) => p.steamId === steamId);
+  const s = screeningFor(steamId);
+  const banLine = listBans().find((b) => b.steamId === steamId);
+  const role = listRoles().find((x) => x.steamId === steamId)?.role ?? null;
+  if (!r && !live && !s && !banLine) throw new HttpError(404, 'RustDeck has never seen that player.');
+  return {
+    steamId,
+    name: live?.name ?? r?.name ?? s?.name ?? banLine?.name ?? steamId,
+    aliases: r?.aliases ?? [],
+    firstSeen: r?.firstSeen ?? null,
+    lastSeen: live ? Date.now() : (r?.lastSeen || null),
+    playSeconds: r?.playSeconds ?? 0,
+    visits: r?.sessions ?? 0,
+    online: live ? { ping: live.ping, connectedSeconds: live.connectedSeconds } : null,
+    role,
+    ban: banLine ? { reason: banLine.reason, until: banLine.until } : null,
+    flags: s?.flags ?? [],
+    steam: s?.steam ?? null,
+    steamError: s?.steamError ?? null,
+    antihack: s?.antihack ?? { count: 0, last: null, recent: [] },
+    sessions: sessionsFor(steamId, 50),
+    chat: chatFor(steamId, 200),
+    notes: notesFor(steamId),
+    warnings: warningCount(steamId),
+  };
+}
+
+export async function ban(steamIdIn: unknown, reasonIn: unknown, hoursIn: unknown, nameIn?: unknown, by = 'RustDeck'): Promise<void> {
   const steamId = checkId(steamIdIn);
   const reason = clean(reasonIn) || 'Banned by an admin';
   const name = nameFor(steamId, nameIn);
@@ -188,6 +240,7 @@ export async function ban(steamIdIn: unknown, reasonIn: unknown, hoursIn: unknow
   dirty = true;
   save();
   log('rustdeck', `Banned ${name} (${steamId}) ${hours > 0 ? `for ${hours} hour${hours === 1 ? '' : 's'}` : 'permanently'}: ${reason}`);
+  addNote(steamId, by, 'ban', `${hours > 0 ? `${hours} hours` : 'Permanent'}: ${reason}`);
   alert('bans', {
     title: `Banned: ${plain(name)}`,
     description: plain(reason),
@@ -199,7 +252,7 @@ export async function ban(steamIdIn: unknown, reasonIn: unknown, hoursIn: unknow
   });
 }
 
-export async function unban(steamIdIn: unknown): Promise<void> {
+export async function unban(steamIdIn: unknown, by = 'RustDeck'): Promise<void> {
   const steamId = checkId(steamIdIn);
   if (online()) {
     await runCommand(`unban ${steamId}`);
@@ -215,6 +268,7 @@ export async function unban(steamIdIn: unknown): Promise<void> {
     save();
   }
   log('rustdeck', `Unbanned ${nameFor(steamId)} (${steamId}).`);
+  addNote(steamId, by, 'unban', by === 'RustDeck' ? 'Temporary ban ended' : 'Unbanned');
   alert('bans', { title: `Unbanned: ${plain(nameFor(steamId))}`, description: steamId, tone: 'info' });
 }
 

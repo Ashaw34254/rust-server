@@ -15,6 +15,7 @@ export const ALERT_EVENTS = {
   crash: 'The server crashed or went offline unexpectedly',
   online: 'The server came online',
   maintenance: 'Wipes, updates and restarts finished (or failed)',
+  performance: 'Performance problems: low server FPS, memory almost full, disk almost full',
   backupFailed: 'A backup failed',
 } as const;
 export type AlertEvent = keyof typeof ALERT_EVENTS;
@@ -38,7 +39,7 @@ const file = () => path.join(configDir, 'integrations.json');
 const defaults = (): Integrations => ({
   steamApiKey: null,
   discordWebhook: null,
-  alerts: { suspicious: true, antihack: true, bans: true, crash: true, online: false, maintenance: true, backupFailed: true },
+  alerts: { suspicious: true, antihack: true, bans: true, crash: true, online: false, maintenance: true, performance: true, backupFailed: true },
   screening: { gameBanDays: 365, newAccountDays: 30, flagVac: true, flagPrivateProfile: false },
 });
 

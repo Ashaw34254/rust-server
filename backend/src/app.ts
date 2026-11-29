@@ -45,7 +45,7 @@ import { activeFramework, applyFramework, frameworkInSync, frameworkJob, framewo
 import { announceOp, backupOp, ops, restartOp, updateOp, wipeOp } from './ops.js';
 import { createTask, deleteTask, listTasks, runTaskNow, updateTask } from './schedule.js';
 import { homeFromEnv, paths, setHome } from './paths.js';
-import { ban, kick, listBans, playerOverview, setRole, unban } from './players.js';
+import { addStaffNote, ban, kick, listBans, playerOverview, playerProfile, removeStaffNote, setRole, unban } from './players.js';
 import { sendTest } from './alerts.js';
 import {
   addSource,
@@ -77,6 +77,18 @@ import { rcon } from './rconClient.js';
 import { server } from './serverManager.js';
 import { getSettings, loadSettings, updateSettings } from './settings.js';
 import { version } from './runtime.js';
+import { listConvars, rawConfig, resetConvar, saveRawConfig, setConvar } from './config.js';
+import {
+  createGroup,
+  deleteGroup,
+  groupDetail,
+  overview as permsOverview,
+  setGroupPermission,
+  setMembership,
+  setUserPermission,
+  userDetail,
+} from './perms.js';
+import { metricsFor, recentOps, sessionsFor, uniquePlayersPerDay, type Range } from './history.js';
 import { listDrives, MIN_FREE_GB, prepareHome } from './setup.js';
 import { stats } from './stats.js';
 import { lanAddresses, systemInfo } from './system.js';
@@ -203,7 +215,15 @@ function requiredRole(method: string, url: string): Role {
   }
   if (method === 'GET' || method === 'HEAD') {
     // Hide secrets from moderators: RCON password, plugin configs, backups, ban-feed tokens, audit log.
-    if (url === '/api/settings' || /\/config$/.test(url) || /^\/api\/backups\/[^/]+\/download$/.test(url) || url.startsWith('/api/banlists') || url === '/api/audit') {
+    if (
+      url === '/api/settings' ||
+      /\/config$/.test(url) ||
+      /^\/api\/backups\/[^/]+\/download$/.test(url) ||
+      url.startsWith('/api/banlists') ||
+      url.startsWith('/api/perms') ||
+      url.startsWith('/api/config') ||
+      url === '/api/audit'
+    ) {
       return 'admin';
     }
     return 'moderator';
@@ -218,6 +238,7 @@ function requiredRole(method: string, url: string): Role {
     '/api/auth/me/password',
     '/api/auth/signout-all',
   ];
+  if (method === 'POST' && /^\/api\/players\/\d{17}\/notes$/.test(url)) return 'moderator'; // notes + warnings
   return moderatorWrites.includes(url) ? 'moderator' : 'admin';
 }
 
@@ -703,21 +724,75 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
       .sort((a, b) => (b.antihack.last ?? b.steam?.checkedAt ?? 0) - (a.antihack.last ?? a.steam?.checkedAt ?? 0)),
   );
 
+  // ----- advanced config editor (server.cfg custom section + live convars) -----
+  app.get('/api/config/convars', async () => listConvars());
+  app.put('/api/config/convars', async (req) => {
+    const b = (req.body ?? {}) as { name?: unknown; value?: unknown };
+    return setConvar(b.name, b.value);
+  });
+  app.delete<{ Params: { name: string } }>('/api/config/convars/:name', async (req) => resetConvar(req.params.name));
+  app.get('/api/config/raw', async () => rawConfig());
+  app.put('/api/config/raw', async (req) => saveRawConfig((req.body as { text?: unknown })?.text));
+
+  // ----- player profile -----
+  type SteamParams = { Params: { steamId: string } };
+  app.get<SteamParams>('/api/players/:steamId/profile', async (req) => playerProfile(req.params.steamId));
+  app.post<SteamParams>('/api/players/:steamId/notes', async (req) => {
+    const b = (req.body ?? {}) as { kind?: unknown; text?: unknown };
+    addStaffNote(req.params.steamId, b.kind, b.text, req.user!.username);
+    return playerProfile(req.params.steamId);
+  });
+  app.delete<{ Params: { steamId: string; id: string } }>('/api/players/:steamId/notes/:id', async (req) => {
+    removeStaffNote(req.params.steamId, req.params.id);
+    return playerProfile(req.params.steamId);
+  });
+
+  // ----- Oxide/Carbon permissions (server must be online) -----
+  type GroupParams = { Params: { name: string } };
+  type PermBody = { perm?: unknown; granted?: unknown };
+  app.get('/api/perms', async () => permsOverview());
+  app.get<GroupParams>('/api/perms/groups/:name', async (req) => groupDetail(req.params.name));
+  app.post('/api/perms/groups', async (req) => {
+    const b = (req.body ?? {}) as { name?: unknown; title?: unknown };
+    await createGroup(b.name, b.title);
+    return { ok: true };
+  });
+  app.delete<GroupParams>('/api/perms/groups/:name', async (req) => {
+    await deleteGroup(req.params.name);
+    return { ok: true };
+  });
+  app.post<GroupParams>('/api/perms/groups/:name/perm', async (req) => {
+    const b = (req.body ?? {}) as PermBody;
+    await setGroupPermission(req.params.name, b.perm, b.granted === true);
+    return groupDetail(req.params.name);
+  });
+  app.post<GroupParams>('/api/perms/groups/:name/members', async (req) => {
+    const b = (req.body ?? {}) as { steamId?: unknown; member?: unknown };
+    await setMembership(b.steamId, req.params.name, b.member === true);
+    return groupDetail(req.params.name);
+  });
+  app.get<{ Params: { steamId: string } }>('/api/perms/users/:steamId', async (req) => userDetail(req.params.steamId));
+  app.post<{ Params: { steamId: string } }>('/api/perms/users/:steamId/perm', async (req) => {
+    const b = (req.body ?? {}) as PermBody;
+    await setUserPermission(req.params.steamId, b.perm, b.granted === true);
+    return userDetail(req.params.steamId);
+  });
+
   // ----- players, bans, admins -----
   type PlayerBody = { steamId?: unknown; reason?: unknown; hours?: unknown; name?: unknown; role?: unknown };
   app.get('/api/players', async () => playerOverview());
   app.post('/api/players/kick', async (req) => {
     const b = (req.body ?? {}) as PlayerBody;
-    await kick(b.steamId, b.reason);
+    await kick(b.steamId, b.reason, req.user!.username);
     return { ok: true };
   });
   app.post('/api/players/ban', async (req) => {
     const b = (req.body ?? {}) as PlayerBody;
-    await ban(b.steamId, b.reason, b.hours, b.name);
+    await ban(b.steamId, b.reason, b.hours, b.name, req.user!.username);
     return { ok: true };
   });
   app.post('/api/players/unban', async (req) => {
-    await unban(((req.body ?? {}) as PlayerBody).steamId);
+    await unban(((req.body ?? {}) as PlayerBody).steamId, req.user!.username);
     return { ok: true };
   });
   app.post('/api/players/role', async (req) => {
@@ -747,12 +822,21 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
   });
 
   app.get('/api/stats', async () => liveStats());
+  app.get<{ Querystring: { range?: string } }>('/api/history', async (req) => {
+    const range = (['24h', '7d', '30d'].includes(String(req.query.range)) ? req.query.range : '24h') as Range;
+    return { range, points: metricsFor(range), uniquePlayers: uniquePlayersPerDay(range === '30d' ? 30 : 7) };
+  });
+  app.get('/api/history/ops', async () => recentOps(200));
+  app.get<{ Params: { steamId: string } }>('/api/players/:steamId/sessions', async (req) => {
+    if (!/^7656119\d{10}$/.test(req.params.steamId)) throw new HttpError(400, 'That is not a valid SteamID64.');
+    return sessionsFor(req.params.steamId);
+  });
 
   // One WebSocket carries status changes, stats and log lines to the dashboard.
   app.get('/api/ws', { websocket: true }, (socket) => {
     sockets.add(socket);
     socket.send(
-      JSON.stringify({ type: 'hello', status: getStatus(), logs: recentLogs(), stats: liveStats(), history: stats.history }),
+      JSON.stringify({ type: 'hello', status: getStatus(), logs: recentLogs(), stats: liveStats(), history: metricsFor('24h') }),
     );
     socket.on('close', () => sockets.delete(socket));
   });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
-import type { Status, Task, TaskAction, TaskWhen } from '../types';
+import type { OpRecord, Status, Task, TaskAction, TaskWhen } from '../types';
 import { Badge, Button, Card, ErrorBox, Field, Modal, Notice, TextInput, inputClass, useAction } from '../ui';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -369,6 +369,37 @@ function TaskEditor({ task, onClose, onSaved }: { task: Task | null; onClose: ()
   );
 }
 
+/** Every restart, wipe, update, backup and restore, kept in the history database. */
+function OpsHistoryCard({ refreshKey }: { refreshKey: number }) {
+  const [ops, setOps] = useState<OpRecord[] | null>(null);
+  useEffect(() => {
+    api.opsHistory().then(setOps).catch(() => setOps([]));
+  }, [refreshKey]);
+  return (
+    <Card title="History">
+      {!ops ? (
+        <p className="text-sm text-neutral-500">Loading…</p>
+      ) : ops.length === 0 ? (
+        <p className="text-sm text-neutral-500">Nothing has run yet.</p>
+      ) : (
+        <ul className="max-h-80 divide-y divide-neutral-800 overflow-auto text-sm">
+          {ops.map((o, i) => (
+            <li key={i} className="flex gap-3 py-2">
+              <span className={o.ok ? 'text-emerald-400' : 'text-red-400'} aria-label={o.ok ? 'succeeded' : 'failed'}>
+                {o.ok ? '✓' : '■'}
+              </span>
+              <span className="w-36 shrink-0 text-neutral-500">{fmtWhen(o.ts)}</span>
+              <span className="min-w-0">
+                <span className="font-medium">{o.label}</span> <span className="text-neutral-400">{o.message}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 export function SchedulePage({ status }: { status: Status }) {
   const [data, setData] = useState<{ tasks: Task[]; timeZone: string; utcOffsetMinutes: number } | null>(null);
   const [editing, setEditing] = useState<Task | null | 'new'>(null);
@@ -444,6 +475,8 @@ export function SchedulePage({ status }: { status: Status }) {
         )}
         <ErrorBox message={error} />
       </Card>
+
+      <OpsHistoryCard refreshKey={status.lastOp?.at ?? 0} />
 
       {editing && <TaskEditor task={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={reload} />}
     </div>

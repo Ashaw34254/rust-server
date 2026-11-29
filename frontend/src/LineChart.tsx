@@ -33,19 +33,27 @@ function niceMax(v: number): number {
 }
 
 const timeLabel = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const dateLabel = (ts: number) => new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
 
 export function LineChart({
   title,
   points,
   format = (v) => String(Math.round(v)),
   minMax = 10,
+  spanMs,
+  gapMs = GAP_MS,
 }: {
   title: string;
   points: Point[];
   format?: (v: number) => string;
   /** The y-axis never goes below this ceiling, so small values don't look huge. */
   minMax?: number;
+  /** Show exactly this much time (e.g. 7 days) instead of fitting to the data. */
+  spanMs?: number;
+  /** Points further apart than this are drawn as a gap. Set it for coarse (bucketed) data. */
+  gapMs?: number;
 }) {
+  const multiDay = (spanMs ?? 0) > 36 * 3_600_000;
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   const [hover, setHover] = useState<number | null>(null);
@@ -62,7 +70,7 @@ export function LineChart({
   const geo = useMemo(() => {
     const now = Date.now();
     const end = Math.max(now, points.at(-1)?.ts ?? now);
-    const start = Math.min(end - MIN_SPAN_MS, points[0]?.ts ?? end);
+    const start = spanMs ? end - spanMs : Math.min(end - MIN_SPAN_MS, points[0]?.ts ?? end);
     const yMax = niceMax(Math.max(minMax, ...points.map((p) => p.value)));
     const plotW = width - PAD.left - PAD.right;
     const plotH = HEIGHT - PAD.top - PAD.bottom;
@@ -71,13 +79,13 @@ export function LineChart({
 
     let d = '';
     points.forEach((p, i) => {
-      const gap = i === 0 || p.ts - points[i - 1].ts > GAP_MS;
+      const gap = i === 0 || p.ts - points[i - 1].ts > gapMs;
       d += `${gap ? 'M' : 'L'}${x(p.ts).toFixed(1)},${y(p.value).toFixed(1)}`;
     });
     const yTicks = [0, yMax / 2, yMax];
     const xTicks = [start, start + (end - start) / 2, end];
     return { x, y, d, yTicks, xTicks, plotW };
-  }, [points, width, minMax]);
+  }, [points, width, minMax, spanMs, gapMs]);
 
   const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
     if (!points.length) return;
@@ -155,7 +163,7 @@ export function LineChart({
                 fontSize={11}
                 fill={C.inkSecondary}
               >
-                {i === 2 ? 'Now' : timeLabel(t)}
+                {i === 2 ? 'Now' : multiDay ? dateLabel(t) : timeLabel(t)}
               </text>
             ))}
 
@@ -188,7 +196,9 @@ export function LineChart({
                 left: Math.min(Math.max(geo.x(hp.ts) - 60, 0), width - 130),
               }}
             >
-              <div className="text-neutral-400">{new Date(hp.ts).toLocaleTimeString()}</div>
+              <div className="text-neutral-400">
+                {multiDay ? new Date(hp.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : new Date(hp.ts).toLocaleTimeString()}
+              </div>
               <div className="font-medium" style={{ color: C.inkPrimary }}>
                 {title}: {format(hp.value)}
               </div>

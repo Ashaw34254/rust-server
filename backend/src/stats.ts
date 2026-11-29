@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { addSample, type MetricPoint } from './history.js';
 import { ProcessMeter } from './procStats.js';
 import { rcon } from './rconClient.js';
 
@@ -27,15 +28,10 @@ export interface Player {
   health: number;
 }
 
-export interface HistoryPoint {
-  ts: number;
-  players: number;
-  fps: number;
-}
+export type HistoryPoint = MetricPoint;
 
 const TICK_MS = 5000;
 const HISTORY_EVERY_MS = 30_000;
-const HISTORY_KEEP_MS = 24 * 60 * 60_000;
 
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
@@ -43,7 +39,6 @@ const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 class StatsCollector extends EventEmitter {
   latest: Sample | null = null;
   players: Player[] = [];
-  history: HistoryPoint[] = [];
 
   private timer: NodeJS.Timeout | null = null;
   private meter: ProcessMeter | null = null;
@@ -108,10 +103,15 @@ class StatsCollector extends EventEmitter {
   private recordHistory(s: Sample): void {
     if (s.ts - this.lastHistoryAt < HISTORY_EVERY_MS) return;
     this.lastHistoryAt = s.ts;
-    const point = { ts: s.ts, players: s.players, fps: s.fps };
-    this.history.push(point);
-    const cutoff = s.ts - HISTORY_KEEP_MS;
-    while (this.history.length && this.history[0].ts < cutoff) this.history.shift();
+    const point: HistoryPoint = {
+      ts: s.ts,
+      players: s.players,
+      fps: Math.round(s.fps * 10) / 10,
+      cpu: s.cpuPercent,
+      ramMb: s.ramBytes === null ? null : Math.round(s.ramBytes / 1024 ** 2),
+      entities: s.entities,
+    };
+    addSample(point); // stored in SQLite, so charts survive RustDeck restarts
     this.emit('history', point);
   }
 }
