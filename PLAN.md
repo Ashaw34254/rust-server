@@ -235,7 +235,7 @@ directly: WebRCON, SteamCMD, SteamIDs, convars, Oxide/Carbon and wipes.
 | **Bans/admins** | Built into the game (`ban`, `ownerid`, `bans.cfg`) | **No built-in bans.** Admin rights use ACE permissions (`add_principal`, `add_ace`). |
 | **Mods** | Oxide/Carbon + uMod `.cs` plugins | **Resources** (Lua/JS/C# folders) turned on with `ensure`. Roleplay servers usually add a framework (ESX, QBCore, Qbox) and a **MySQL/MariaDB** database (oxmysql). |
 | **Wipes** | Monthly force wipe | Not a thing. Hide wipe features. |
-| **Existing panel** | — | **txAdmin** ships with FXServer and is free. RustDeck's pitch has to be: one dashboard for several games, the easy Windows VPS setup, and the team/remote-access model. |
+| **Existing panel** | — | **txAdmin** ships with FXServer and is free. RustDeck is for personal use only (not released), so the only question is whether having both servers in one dashboard is worth the work. If it isn't, run txAdmin for FiveM. |
 
 ### Phases
 
@@ -270,14 +270,14 @@ same as with Rust bans.
 | The forced wipe time shifts | Watch for the new build instead of relying on a fixed time |
 | RCON exposed to the internet | Bind it locally, use a strong generated password, warn if it is made public |
 | The game adapter refactor breaks Rust features | Do F2 as a behaviour-free move, run the full fake-server test pass before starting F4 |
-| FiveM owners already use txAdmin | Focus on what RustDeck does better (one dashboard for several games, Windows VPS setup, team access), and don't copy txAdmin's features one by one |
+| FiveM support costs more than it gives back | Build only what you'll use (F1–F5). For anything else, txAdmin is already on the server. |
 
 ---
 
 ## 7. Existing tools (for reference and inspiration)
 - **RustAdmin**: a desktop RCON tool. Commercial; good inspiration for the player management screens.
 - **BattleMetrics**: hosted RCON, ban lists and analytics.
-- **txAdmin**: FiveM's official web panel, bundled with FXServer. The main competitor for FiveM support.
+- **txAdmin**: FiveM's official web panel, bundled with FXServer. A ready-made option for the FiveM server.
 - **LinuxGSM, AMP, Pterodactyl, PufferPanel**: general game-server panels. They are powerful but harder to use, and this project's selling point is simplicity.
 
 ---
