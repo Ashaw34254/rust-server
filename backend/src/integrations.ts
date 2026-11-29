@@ -24,12 +24,16 @@ interface Integrations {
   /** Read-only GitHub token, only needed when RustDeck updates from a private repository. */
   githubToken: string | null;
   steamApiKey: string | null;
+  /** RustMaps API key (rustmaps.com → Account → API), for map images and seed previews. */
+  rustmapsApiKey: string | null;
   discordWebhook: string | null;
   /** A second webhook for a PUBLIC channel (wipe announcements for players). */
   publicWebhook: string | null;
   /** Announce scheduled wipes there: 24 h before, 1 h before, and when live. */
   announceWipes: boolean;
   alerts: Record<AlertEvent, boolean>;
+  /** Two-way Discord bot (gateway connection): chat bridge, slash commands, live status message. */
+  bot: BotConfig;
   screening: {
     /** Flag game bans (EAC bans in Rust count) newer than this many days. 0 = any age. */
     gameBanDays: number;
@@ -40,14 +44,30 @@ interface Integrations {
   };
 }
 
+export interface BotConfig {
+  token: string | null;
+  /** In-game global chat is mirrored here, and messages typed here go to the game. */
+  chatChannelId: string | null;
+  /** One message here is kept up to date with the server's status. */
+  statusChannelId: string | null;
+  statusMessageId: string | null;
+  /** Discord role allowed to /kick, /ban, /unban and /say. Discord administrators always can. */
+  modRoleId: string | null;
+  /** Discord role allowed to /restart as well. */
+  adminRoleId: string | null;
+  bridgeChat: boolean;
+}
+
 const file = () => path.join(configDir, 'integrations.json');
 
 const defaults = (): Integrations => ({
   githubToken: null,
   steamApiKey: null,
+  rustmapsApiKey: null,
   discordWebhook: null,
   publicWebhook: null,
   announceWipes: true,
+  bot: { token: null, chatChannelId: null, statusChannelId: null, statusMessageId: null, modRoleId: null, adminRoleId: null, bridgeChat: true },
   alerts: { suspicious: true, antihack: true, bans: true, crash: true, online: false, maintenance: true, performance: true, backupFailed: true },
   screening: { gameBanDays: 365, newAccountDays: 30, flagVac: true, flagPrivateProfile: false },
 });
@@ -59,7 +79,7 @@ export function integrations(): Integrations {
     try {
       const stored = JSON.parse(fs.readFileSync(file(), 'utf8')) as Partial<Integrations>;
       const d = defaults();
-      current = { ...d, ...stored, alerts: { ...d.alerts, ...stored.alerts }, screening: { ...d.screening, ...stored.screening } };
+      current = { ...d, ...stored, alerts: { ...d.alerts, ...stored.alerts }, bot: { ...d.bot, ...stored.bot }, screening: { ...d.screening, ...stored.screening } };
     } catch {
       current = defaults();
     }
@@ -67,7 +87,7 @@ export function integrations(): Integrations {
   return current;
 }
 
-function save(): void {
+export function save(): void {
   fs.mkdirSync(configDir, { recursive: true });
   fs.writeFileSync(file(), JSON.stringify(current, null, 2), { mode: 0o600 });
 }
@@ -80,10 +100,12 @@ export function integrationsView() {
   return {
     githubToken: mask(i.githubToken),
     steamApiKey: mask(i.steamApiKey),
+    rustmapsApiKey: mask(i.rustmapsApiKey),
     discordWebhook: i.discordWebhook ? i.discordWebhook.replace(/\/[^/]+$/, '/••••') : null,
     publicWebhook: i.publicWebhook ? i.publicWebhook.replace(/\/[^/]+$/, '/••••') : null,
     announceWipes: i.announceWipes,
     alerts: i.alerts,
+    bot: { ...i.bot, token: mask(i.bot.token) },
     alertLabels: ALERT_EVENTS,
     screening: i.screening,
   };
@@ -98,10 +120,12 @@ const WEBHOOK_RE = { test: (s: string) => DISCORD_WEBHOOK_RE.test(s) || (process
 export function updateIntegrations(patch: {
   githubToken?: unknown;
   steamApiKey?: unknown;
+  rustmapsApiKey?: unknown;
   discordWebhook?: unknown;
   publicWebhook?: unknown;
   announceWipes?: unknown;
   alerts?: unknown;
+  bot?: unknown;
   screening?: unknown;
 }): void {
   const i = integrations();
@@ -114,6 +138,11 @@ export function updateIntegrations(patch: {
     const key = String(patch.steamApiKey).trim();
     if (key && !/^[0-9A-Fa-f]{32}$/.test(key)) throw new HttpError(400, 'A Steam Web API key is 32 letters/numbers (0-9, A-F).');
     i.steamApiKey = key || null;
+  }
+  if (patch.rustmapsApiKey !== undefined) {
+    const key = String(patch.rustmapsApiKey).trim();
+    if (key && !/^[\w-]{16,100}$/.test(key)) throw new HttpError(400, 'That does not look like a RustMaps API key.');
+    i.rustmapsApiKey = key || null;
   }
   if (patch.discordWebhook !== undefined) {
     const url = String(patch.discordWebhook).trim();
@@ -132,6 +161,22 @@ export function updateIntegrations(patch: {
       const v = (patch.alerts as Record<string, unknown>)[k];
       if (typeof v === 'boolean') i.alerts[k] = v;
     }
+  }
+  if (patch.bot && typeof patch.bot === 'object') {
+    const b = patch.bot as Record<string, unknown>;
+    if (b.token !== undefined) {
+      const t = String(b.token).trim();
+      if (t && !/^[\w-]{20,}\.[\w-]{4,}\.[\w-]{20,}$/.test(t)) throw new HttpError(400, 'That does not look like a Discord bot token (Developer Portal → your app → Bot → Reset Token).');
+      i.bot.token = t || null;
+    }
+    for (const k of ['chatChannelId', 'statusChannelId', 'modRoleId', 'adminRoleId'] as const) {
+      if (b[k] === undefined) continue;
+      const v = String(b[k] ?? '').trim();
+      if (v && !/^\d{17,20}$/.test(v)) throw new HttpError(400, `${k.replace(/Id$/, '')}: paste the ID (right-click → Copy ID, with Developer Mode on).`);
+      if (k === 'statusChannelId' && v !== i.bot.statusChannelId) i.bot.statusMessageId = null;
+      i.bot[k] = v || null;
+    }
+    if (typeof b.bridgeChat === 'boolean') i.bot.bridgeChat = b.bridgeChat;
   }
   if (patch.screening && typeof patch.screening === 'object') {
     const s = patch.screening as Record<string, unknown>;

@@ -27,6 +27,9 @@ import {
   type SessionUser,
   type Tls,
 } from './access.js';
+import { audit, readAudit } from './audit.js';
+import { discordBot } from './discordBot.js';
+import { currentMap, generateMap, lookupMap, setNextMap } from './maps.js';
 import { errorMessage, HttpError } from './errors.js';
 import { installedBuildId, isServerInstalled, jobs, startInstallJob } from './installer.js';
 import { log, logBus, recentLogs, type LogLine } from './logs.js';
@@ -242,30 +245,6 @@ function requiredRole(method: string, url: string): Role {
   ];
   if (method === 'POST' && /^\/api\/players\/\d{17}\/notes$/.test(url)) return 'moderator'; // notes + warnings
   return moderatorWrites.includes(url) ? 'moderator' : 'admin';
-}
-
-// ---------- audit log ----------
-
-const auditFile = () => path.join(paths.home, 'audit.log');
-
-export function audit(entry: { user: string; action: string; ip: string; ok?: boolean }): void {
-  try {
-    fs.appendFileSync(auditFile(), JSON.stringify({ ts: Date.now(), ok: true, ...entry }) + '\n');
-  } catch {
-    // auditing must never break a request
-  }
-}
-
-function readAudit(limit = 300) {
-  try {
-    const lines = fs.readFileSync(auditFile(), 'utf8').trim().split('\n');
-    return lines
-      .slice(-limit)
-      .reverse()
-      .map((l) => JSON.parse(l) as { ts: number; user: string; action: string; ip: string; ok: boolean });
-  } catch {
-    return [];
-  }
 }
 
 export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> {
@@ -691,13 +670,15 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
   });
 
   // ----- integrations (Steam key, Discord) -----
-  app.get('/api/integrations', async () => integrationsView());
+  const integrationsResponse = () => ({ ...integrationsView(), botStatus: discordBot.view() });
+  app.get('/api/integrations', async () => integrationsResponse());
   app.put('/api/integrations', async (req) => {
-    const body = (req.body ?? {}) as { steamApiKey?: unknown; discordWebhook?: unknown; alerts?: unknown; screening?: unknown };
+    const body = (req.body ?? {}) as { steamApiKey?: unknown; discordWebhook?: unknown; alerts?: unknown; screening?: unknown; bot?: unknown };
     if (typeof body.steamApiKey === 'string' && body.steamApiKey.trim()) await validateSteamKey(body.steamApiKey.trim());
     updateIntegrations(body);
     recomputeFlags();
-    return integrationsView();
+    if (body.bot !== undefined) discordBot.apply();
+    return integrationsResponse();
   });
   app.post('/api/integrations/test-discord', async (req) => {
     await sendTest((req.body as { which?: unknown })?.which === 'public' ? 'public' : 'staff').catch((err) => {
@@ -743,6 +724,18 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
   app.delete<{ Params: { name: string } }>('/api/config/convars/:name', async (req) => resetConvar(req.params.name));
   app.get('/api/config/raw', async () => rawConfig());
   app.put('/api/config/raw', async (req) => saveRawConfig((req.body as { text?: unknown })?.text));
+
+  // ----- map previews (RustMaps) -----
+  app.get('/api/map', async () => currentMap());
+  app.get<{ Querystring: { size?: string; seed?: string } }>('/api/map/lookup', async (req) => lookupMap(req.query.size, req.query.seed));
+  app.post('/api/map/generate', async (req) => {
+    const b = (req.body ?? {}) as { size?: unknown; seed?: unknown };
+    return generateMap(b.size, b.seed);
+  });
+  app.post('/api/map/next', async (req) => {
+    setNextMap((req.body ?? null) as { size?: unknown; seed?: unknown } | null);
+    return { nextMap: getSettings().nextMap };
+  });
 
   // ----- player profile -----
   type SteamParams = { Params: { steamId: string } };

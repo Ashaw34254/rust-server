@@ -44,10 +44,13 @@ are kept, and a running Rust server keeps running. **Uninstalling:** run
 - **Players**: kick, ban (permanent or timed), unban, owners/moderators, and a searchable history of everyone who has joined.
   Bans and admins can be managed even while the server is off.
 - **Console**: live server log, chat, and a command box
+- **Map**: the current map and previews of new seeds through RustMaps (free API key). Pick a previewed map and the next wipe uses it
 - **Security**:
   - Flagged players: Steam game/VAC bans and account age, ban-list hits, AntiHack violations, with combat log review
   - Shared ban lists through Rust's official centralized-ban check: your other RustDeck servers via a private pinned link, Server Armour or any Rust-format URL, JSON list URLs, and bans.cfg/CSV/JSON imports
   - Steam Web API key and Discord alerts
+  - Discord bot: in-game chat ↔ a Discord channel, a live status message, and staff slash commands
+    (`/status`, `/players`, `/kick`, `/ban`, `/unban`, `/say`, `/restart`) allowed by Discord role
 - **Schedule / Backups**: restarts, wipes (including automatic force-wipe day), update checks, backups and restores
 - **Plugins**: switch between Vanilla, Oxide and Carbon; upload `.cs` plugins or install them from uMod
   (checksum-verified); enable/disable, reload, edit configs, check for updates

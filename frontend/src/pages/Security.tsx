@@ -450,9 +450,112 @@ function IntegrationsCards({ info, reload }: { info: IntegrationsInfo; reload: (
           </label>
         </div>
       </Card>
+      <DiscordBotCard info={info} reload={reload} />
       {msg && <p className="text-sm text-emerald-300">{msg}</p>}
       <ErrorBox message={error} />
     </>
+  );
+}
+
+function DiscordBotCard({ info, reload }: { info: IntegrationsInfo; reload: () => void }) {
+  const b = info.bot;
+  const st = info.botStatus;
+  const [token, setToken] = useState('');
+  const [ids, setIds] = useState({ chatChannelId: b.chatChannelId ?? '', statusChannelId: b.statusChannelId ?? '', modRoleId: b.modRoleId ?? '', adminRoleId: b.adminRoleId ?? '' });
+  const [msg, setMsg] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
+  const save = (bot: Record<string, unknown>, done?: string) =>
+    run(async () => {
+      await api.saveIntegrations({ bot });
+      if (done) setMsg(done);
+    }).then(reload);
+  // The connection takes a moment: refresh while it's connecting.
+  useEffect(() => {
+    if (st.state !== 'connecting') return;
+    const t = window.setTimeout(reload, 2000);
+    return () => window.clearTimeout(t);
+  }, [st.state, reload]);
+  const tone = { off: 'neutral', connecting: 'warn', ready: 'ok', error: 'bad' } as const;
+  const label = { off: 'Off', connecting: 'Connecting…', ready: `Connected${st.botName ? ` as ${st.botName}` : ''}`, error: 'Stopped' };
+  const idField = (k: keyof typeof ids, title: string, hint: string) => (
+    <Field label={title} hint={hint}>
+      <TextInput value={ids[k]} onChange={(e) => setIds({ ...ids, [k]: e.target.value })} placeholder="e.g. 1234567890123456789" className="font-mono" inputMode="numeric" />
+    </Field>
+  );
+
+  return (
+    <Card title="Discord bot" actions={<Badge tone={tone[st.state]}>{label[st.state]}</Badge>}>
+      <div className="space-y-4 text-sm">
+        <p className="text-neutral-400">
+          A bot can do more than webhooks: it mirrors in-game chat to a channel (and back), keeps a live status message up to date, and
+          gives your staff slash commands: <code>/status</code>, <code>/players</code>, <code>/kick</code>, <code>/ban</code>,{' '}
+          <code>/unban</code>, <code>/say</code> and <code>/restart</code>.
+        </p>
+        <ol className="list-decimal space-y-1 pl-5 text-neutral-400">
+          <li>
+            Open the{' '}
+            <a className="text-sky-300 underline" href="https://discord.com/developers/applications" target="_blank" rel="noreferrer">
+              Discord Developer Portal
+            </a>{' '}
+            → New Application → <b>Bot</b> → Reset Token, and paste the token below.
+          </li>
+          <li>
+            On the same page, switch on <b>Message Content Intent</b> (needed for the chat bridge).
+          </li>
+          <li>Save the token, then use the invite link to add the bot to your Discord server.</li>
+          <li>
+            In Discord, turn on Developer Mode (Settings → Advanced), then right-click channels and roles → <b>Copy ID</b>.
+          </li>
+        </ol>
+        {st.error && <Notice tone="bad">{st.error}</Notice>}
+        <div className="flex flex-wrap gap-2">
+          <TextInput
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            placeholder={b.token ? `Saved (${b.token})` : 'Bot token'}
+            className="max-w-md font-mono"
+            autoComplete="off"
+          />
+          <Button variant="primary" disabled={busy || !token.trim()} onClick={() => void save({ token: token.trim() }, 'Bot token saved. Connecting…').then(() => setToken(''))}>
+            Save token
+          </Button>
+          {b.token && (
+            <>
+              <Button disabled={busy} onClick={() => void save({}, 'Reconnecting…')}>
+                Reconnect
+              </Button>
+              <Button disabled={busy} onClick={() => void save({ token: '' }, 'Bot removed.')}>
+                Remove
+              </Button>
+            </>
+          )}
+        </div>
+        {st.inviteUrl && (
+          <p>
+            <a className="text-sky-300 underline" href={st.inviteUrl} target="_blank" rel="noreferrer">
+              Invite the bot to your Discord server
+            </a>
+          </p>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          {idField('chatChannelId', 'Chat channel ID', 'In-game global chat shows up here. Messages typed here are sent in-game. Team chat is never shared.')}
+          {idField('statusChannelId', 'Status channel ID', 'One message here shows online/offline, players, map and next wipe, updated every minute.')}
+          {idField('modRoleId', 'Moderator role ID', 'Can /kick, /ban, /unban and /say.')}
+          {idField('adminRoleId', 'Admin role ID', 'Can also /restart. Members with Discord’s Administrator permission always can.')}
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <Button variant="primary" disabled={busy} onClick={() => void save(ids, 'Bot settings saved.')}>
+            Save channels and roles
+          </Button>
+          <label className="flex items-center gap-3">
+            <input type="checkbox" checked={b.bridgeChat} onChange={(e) => void save({ bridgeChat: e.target.checked })} />
+            Bridge chat between the game and Discord
+          </label>
+        </div>
+        {msg && <p className="text-emerald-300">{msg}</p>}
+        <ErrorBox message={error} />
+      </div>
+    </Card>
   );
 }
 

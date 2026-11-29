@@ -343,11 +343,21 @@ export interface BanListsInfo {
 export interface IntegrationsInfo {
   githubToken: string | null;
   steamApiKey: string | null;
+  rustmapsApiKey: string | null;
   discordWebhook: string | null;
   publicWebhook: string | null;
   announceWipes: boolean;
   alerts: Record<string, boolean>;
   alertLabels: Record<string, string>;
+  bot: {
+    token: string | null;
+    chatChannelId: string | null;
+    statusChannelId: string | null;
+    modRoleId: string | null;
+    adminRoleId: string | null;
+    bridgeChat: boolean;
+  };
+  botStatus: { state: 'off' | 'connecting' | 'ready' | 'error'; error: string | null; botName: string | null; inviteUrl: string | null };
   screening: { gameBanDays: number; newAccountDays: number; flagVac: boolean; flagPrivateProfile: boolean };
 }
 
@@ -409,3 +419,20 @@ export interface NetworkInfo {
   portsInUse: { port: number; protocol: string }[];
   bootTask: boolean;
 }
+
+export interface MapInfo {
+  id: string | null;
+  size: number;
+  seed: number | null;
+  url: string | null;
+  imageUrl: string | null;
+  imageIconUrl: string | null;
+  thumbnailUrl: string | null;
+  totalMonuments: number | null;
+  monuments: string[];
+  landPercent: number | null;
+  isStaging: boolean;
+}
+
+export type MapLookup = { status: 'ready'; map: MapInfo } | { status: 'generating' } | { status: 'missing' };
+export type CurrentMap = MapLookup & { custom: boolean; size: number; seed: number; nextMap: { seed: number; size: number } | null };

@@ -6,6 +6,8 @@ import type {
   BanListsInfo,
   BanSource,
   ConvarInfo,
+  CurrentMap,
+  MapLookup,
   UpdateInfo,
   FlaggedPlayer,
   HistoryPoint,
@@ -167,6 +169,11 @@ export const api = {
   profile: (steamId: string) => call<PlayerProfile>('GET', `/api/players/${steamId}/profile`),
   addNote: (steamId: string, kind: 'note' | 'warning', text: string) => call<PlayerProfile>('POST', `/api/players/${steamId}/notes`, { kind, text }),
   deleteNote: (steamId: string, id: number) => call<PlayerProfile>('DELETE', `/api/players/${steamId}/notes/${id}`),
+
+  currentMap: () => call<CurrentMap>('GET', '/api/map'),
+  mapLookup: (size: number, seed: number) => call<MapLookup>('GET', `/api/map/lookup?size=${size}&seed=${seed}`),
+  generateMap: (size: number, seed: number) => call<MapLookup>('POST', '/api/map/generate', { size, seed }),
+  setNextMap: (m: { size: number; seed: number } | null) => call('POST', '/api/map/next', m ?? {}),
 
   players: () => call<PlayersOverview>('GET', '/api/players'),
   kick: (steamId: string, reason: string) => call('POST', '/api/players/kick', { steamId, reason }),

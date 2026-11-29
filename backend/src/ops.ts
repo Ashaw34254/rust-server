@@ -242,12 +242,15 @@ export function wipeOp(opts: WipeOptions, label?: string) {
     }
     ctx.phase('Wiping');
     const removed = wipeFiles(opts.blueprints);
-    if (opts.newSeed) updateSettings({ seed: Math.floor(Math.random() * 2147483646) + 1 });
+    // A map picked from the previews wins over a random seed.
+    const picked = getSettings().nextMap;
+    if (picked) updateSettings({ seed: picked.seed, worldSize: picked.size, levelUrl: '', nextMap: null });
+    else if (opts.newSeed) updateSettings({ seed: Math.floor(Math.random() * 2147483646) + 1 });
     if (wasRunning) {
       ctx.phase('Starting the server');
       await startServer();
     }
-    return `Removed ${removed.length} file${removed.length === 1 ? '' : 's'}${opts.newSeed ? `, new seed ${getSettings().seed}` : ''}.${wasRunning ? ' The server is generating the new map.' : ''}`;
+    return `Removed ${removed.length} file${removed.length === 1 ? '' : 's'}${picked ? `, new map ${picked.size}/${picked.seed}` : opts.newSeed ? `, new seed ${getSettings().seed}` : ''}.${wasRunning ? ' The server is generating the new map.' : ''}`;
   });
 }
 

@@ -5,6 +5,7 @@ import { MyAccountPanel, RoleBadge } from './components/Team';
 import { BackupsPage } from './pages/Backups';
 import { ConsolePage } from './pages/Console';
 import { LoginPage } from './pages/Login';
+import { MapPage } from './pages/Map';
 import { OverviewPage } from './pages/Overview';
 import { PlayersPage } from './pages/Players';
 import { ConfigPage } from './pages/Config';
@@ -24,6 +25,7 @@ const TABS: { id: string; min: UserRole }[] = [
   { id: 'Players', min: 'moderator' },
   { id: 'Security', min: 'moderator' },
   { id: 'Console', min: 'moderator' },
+  { id: 'Map', min: 'moderator' },
   { id: 'Plugins', min: 'admin' },
   { id: 'Permissions', min: 'admin' },
   { id: 'Config', min: 'admin' },
@@ -143,6 +145,8 @@ function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () =
           <SecurityPage role={role} serverOnline={status.server.state === 'online'} />
         ) : current === 'Console' ? (
           <ConsolePage logs={logs} status={status} canSend={ROLE_RANK[role] >= ROLE_RANK.admin} />
+        ) : current === 'Map' ? (
+          <MapPage role={role} />
         ) : current === 'Plugins' ? (
           <PluginsPage status={status} />
         ) : current === 'Permissions' ? (

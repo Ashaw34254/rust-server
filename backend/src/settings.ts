@@ -25,6 +25,8 @@ export const settingsSchema = z
       .string()
       .max(500)
       .regex(/^(|https?:\/\/[^\s"]+)$/, 'must be an http(s) link to the .map file (no spaces or quotes)'),
+    /** Map to use at the next wipe (picked from the map previews). Cleared once used. */
+    nextMap: z.object({ seed: z.number().int().min(1).max(2147483647), size: z.number().int().min(1000).max(6000) }).nullable(),
     pve: z.boolean(),
     saveInterval: z.number().int().min(60).max(3600),
     port,
@@ -68,6 +70,7 @@ function defaults(): Settings {
     worldSize: 3500,
     seed: crypto.randomInt(1, 2147483647),
     levelUrl: '',
+    nextMap: null,
     pve: false,
     saveInterval: 300,
     port: 28015,
