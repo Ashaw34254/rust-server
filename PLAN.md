@@ -1,0 +1,183 @@
+# RustDeck: Plan for an Easy Rust Server Setup and Dashboard Tool
+
+**Goal:** One app that takes someone with no server experience from nothing to a running, manageable Rust server, all done through a web dashboard with no command line.
+
+**Target:** Windows 10/11 first (your machine). Linux support later.
+
+---
+
+## 1. How a Rust server works (research summary)
+
+These are the facts the software has to automate.
+
+| Topic | What we learned |
+|---|---|
+| **Server files** | You install them with **SteamCMD** using an anonymous login and Steam app ID **258550**: `steamcmd +force_install_dir <dir> +login anonymous +app_update 258550 validate +quit`. If `+login` is missing, the install fails with a "No subscription" error. Beta branches can be picked with `-beta staging`. |
+| **Launching** | `RustDedicated.exe -batchmode +server.port 28015 +server.identity "myserver" +server.hostname "..." ...` |
+| **Config file** | `server/<identity>/cfg/server.cfg` is read at startup and **overrides** command-line settings. It is the cleaner place to keep settings. |
+| **Ports** | Game port 28015 (UDP), query port 28017 (UDP; it must differ from the game port), RCON port 28016 (TCP), Rust+ app port 28082 (TCP). |
+| **Hardware** | Around **12 GB of free RAM** and **15 GB or more of disk** for a current server. Older docs say 8 GB, but plan for 12 or more. |
+| **Remote control (RCON)** | **WebRCON**: a WebSocket at `ws://<ip>:<rcon_port>/<rcon_password>`, turned on with `+rcon.web 1`. You send JSON like `{"Identifier": 1001, "Message": "status", "Name": "WebRcon"}`, and the reply carries back the same `Identifier`. Console lines and chat also arrive without being asked for (each has a `Type`: Generic, Chat, and so on). Facepunch publishes a reference client at github.com/Facepunch/webrcon. |
+| **Useful RCON commands** | `serverinfo` (returns JSON with FPS, player count, memory, entities and uptime), `playerlist` (JSON), `status`, `say`, `kick`, `ban`, `server.save`, `quit`. |
+| **Mods** | **Oxide (uMod)**: the oldest framework with the biggest plugin library. **Carbon**: a drop-in replacement that runs most Oxide plugins and claims faster startup. Plugins are `.cs` files placed in `oxide/plugins` or `carbon/plugins`. **Running a SteamCMD update overwrites the mod files**, so the framework must be reinstalled after every update. Never switch frameworks while the server is running. |
+| **Wipes** | Facepunch's **forced wipe** is the **first Thursday of every month**, around 2 PM US Eastern (19:00 UTC in winter). Every server must update and wipe its map. Blueprint wipes are optional. A map wipe deletes the `*.map` and `*.sav*` files in `server/<identity>/`. A blueprint wipe also deletes `player.blueprints.*.db`. |
+
+---
+
+## 2. What the user sees
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  RustDeck          ● ONLINE   42/100 players   FPS 60       │
+├──────────┬──────────────────────────────────────────────────┤
+│ Overview │  [Start] [Stop] [Restart] [Update] [Wipe…]       │
+│ Console  │                                                  │
+│ Players  │  CPU ▂▃▅▃▂   RAM 9.1 GB   Uptime 3d 4h            │
+│ Settings │  Players over 24h  ▁▂▃▅▇▆▄▃                      │
+│ Plugins  │                                                  │
+│ Wipes    │  Next force wipe: Thu 7 Jan 2027 (in 9 days)     │
+│ Backups  │  Recent events: player joined, auto-save, …      │
+│ Schedule │                                                  │
+└──────────┴──────────────────────────────────────────────────┘
+```
+
+**First run is a setup wizard** with 6 steps:
+1. **System check:** RAM, free disk space, Windows version, and whether the ports are free. Results show as green, yellow or red with plain-English fixes.
+2. **Install:** downloads SteamCMD and the Rust server, with a progress bar.
+3. **Basics:** server name, description, max players, map size (a slider with suggestions: 3000 for small, 4000 for medium), seed (with a "random" button), and PvP or PvE.
+4. **Mods:** Vanilla, Oxide or Carbon, with a one-line explanation of each.
+5. **Network:** creates the Windows Firewall rules automatically, shows your public IP, and gives a step-by-step **port-forwarding guide** plus a "Test if reachable" button.
+6. **Launch:** starts the server and shows the connect command (`client.connect <ip>:28015`) with a copy button.
+
+---
+
+## 3. Architecture
+
+```
+ Browser (localhost:8080)
+        │  HTTP + WebSocket
+        ▼
+ ┌──────────────────────────┐        ┌────────────────────────┐
+ │  RustDeck backend        │ spawns │  RustDedicated.exe     │
+ │  (Node.js + TypeScript)  ├───────►│  (stdout → log stream) │
+ │                          │◄──────►│  WebRCON :28016        │
+ │  • process manager       │  ws    └────────────────────────┘
+ │  • RCON client           │
+ │  • SteamCMD runner       │        ┌────────────────────────┐
+ │  • scheduler (cron)      ├───────►│  steamcmd.exe          │
+ │  • SQLite (history/logs) │        └────────────────────────┘
+ └──────────────────────────┘
+```
+
+**Stack (recommended)**
+- **Backend:** Node.js 22 with TypeScript, using **Fastify** (HTTP server), **ws** (WebSockets), **better-sqlite3** (database), **node-cron** (scheduling) and **zod** (config validation).
+- **Frontend:** **React with Vite**, **Tailwind** and **shadcn/ui** for components, and **Recharts** for graphs. The frontend is built once and served by the backend.
+- **Packaging:** **Tauri** or a single exe made with Node SEA or pkg, so the user just double-clicks `RustDeck.exe`. An installer adds a Start-menu shortcut and "Run on startup".
+- **Why this stack:** it is one language for everything, has good WebSocket support, and gives an easy single-exe build.
+
+**Folder layout for the user's data**
+```
+C:\RustDeck\
+  steamcmd\
+  server\                 ← RustDedicated.exe lives here
+    server\<identity>\    ← saves, cfg\server.cfg, oxide/carbon data
+  backups\
+  rustdeck.db             ← settings, player history, metrics
+```
+
+---
+
+## 4. Features by module
+
+### A. Installer and updater
+- Downloads `steamcmd.zip` from Valve and unzips it.
+- Runs the `app_update 258550` command and reads SteamCMD's output to drive a progress bar.
+- **Update check:** compares the installed build ID (`steamapps/appmanifest_258550.acf`) with the latest one. SteamCMD's `+app_info_print 258550` reports the latest build. If an update is available, a button appears.
+- **After every update:** reinstalls the chosen mod framework automatically. Oxide comes from uMod's GitHub releases and Carbon from its GitHub releases.
+
+### B. Process manager
+- Starts `RustDedicated.exe` with arguments built from the settings and writes `server.cfg`.
+- Captures stdout into the live console and the log file.
+- States: Stopped → Starting → Online → Stopping. The server counts as Online once RCON connects.
+- **Graceful stop:** sends `say` warnings at 5 minutes, 1 minute and 10 seconds, then `server.save`, then `quit`. It kills the process only if it is still running after a timeout.
+- **Auto-restart on crash** (with a limit on how many restarts in a row), plus an optional daily restart time.
+
+### C. RCON client
+- Keeps a persistent WebSocket connection that reconnects with backoff.
+- Uses request/response matching on `Identifier` and passes unsolicited messages to the console and chat feeds.
+- Polls `serverinfo` every 5 seconds to feed the dashboard, and `playerlist` every 15 seconds to feed the players page.
+- **The RCON password is generated automatically**, and RCON is bound so it is not exposed publicly unless the user turns that on.
+
+### D. Dashboard pages
+| Page | Contents |
+|---|---|
+| **Overview** | Status, players, FPS, RAM and CPU of the server process, uptime, 24-hour graphs, next wipe countdown |
+| **Console** | Live log with filters (chat, errors, all), a command box with autocomplete for common commands |
+| **Players** | Online list (name, Steam ID, ping, time online), buttons for Kick, Ban and Teleport, ban list, player history from the database |
+| **Settings** | Forms for every common `server.cfg` setting with tooltips. "Advanced" shows the raw file. Changes are validated before they are saved. |
+| **Plugins** | Lists installed plugins, uploads a `.cs` file by drag-and-drop, enables or disables (moves files in or out), reloads with `oxide.reload` or `c.reload`, and edits plugin config JSON |
+| **Wipes** | Buttons for "Map wipe" and "Map + blueprint wipe", a new-seed option, an automatic force-wipe schedule (first Thursday), and custom wipe schedules (weekly or every two weeks) |
+| **Backups** | Zips the identity folder on a schedule and before every wipe or update, and restores with one click. Keeps the last N backups. |
+| **Schedule** | One list of all scheduled jobs: restarts, wipes, update checks, backups, timed chat messages |
+
+### E. Wipe automation (force-wipe day)
+1. From about 2 PM US Eastern on the first Thursday, poll for a new build every 5 minutes.
+2. When the new build appears: warn players → make a backup → stop → update → reinstall the mod framework → wipe the map (and blueprints if set) → optionally pick a new seed → start.
+3. Log every step. Optionally post to a Discord webhook.
+
+### F. Security
+- The dashboard listens on **localhost only** by default. Access from another device is opt-in and requires a login.
+- First run creates an admin password, stored as a bcrypt hash.
+- Every command sent to the server is written to the audit log.
+
+---
+
+## 5. Build phases
+
+| Phase | Deliverable | Rough effort |
+|---|---|---|
+| **0. Skeleton** | Monorepo (`/backend`, `/frontend`), TypeScript, lint, dev script, "hello dashboard" | ½ day |
+| **1. Install and run** | SteamCMD download and install, server.cfg generation, start/stop, live console from stdout | 2–3 days |
+| **2. RCON and the main dashboard** | WebRCON client, Overview page with live stats, console commands | 2 days |
+| **3. Setup wizard** | All 6 steps, including firewall rules and the port test | 2 days |
+| **4. Players and settings** | Players page, settings forms, ban list | 2 days |
+| **5. Mods and plugins** | Oxide or Carbon install, reinstall after update, plugin manager | 2 days |
+| **6. Wipes, backups, scheduler** | Wipe logic, force-wipe automation, backups, cron jobs | 2–3 days |
+| **7. Polish and packaging** | Login, Discord webhook, single-exe build and installer, docs | 2–3 days |
+
+**MVP = phases 0 to 3.** At that point you can install, configure, launch and watch a server from the browser.
+
+---
+
+## 6. Risks and how to handle them
+
+| Risk | Plan |
+|---|---|
+| Not enough RAM on the PC | The system check warns before installing. Suggest smaller map sizes. |
+| Port forwarding is confusing | A guide for each router brand, a reachability test, and a tip to try UPnP |
+| A Rust update breaks Oxide or Carbon plugins | Back up before every update. Show plugin load errors from the console on the Plugins page. |
+| The forced wipe time shifts | Watch for the new build instead of relying on a fixed time |
+| RCON exposed to the internet | Bind it locally, use a strong generated password, warn if it is made public |
+
+---
+
+## 7. Existing tools (for reference and inspiration)
+- **RustAdmin**: a desktop RCON tool. Commercial; good inspiration for the player management screens.
+- **BattleMetrics**: hosted RCON, ban lists and analytics.
+- **LinuxGSM, AMP, Pterodactyl, PufferPanel**: general game-server panels. They are powerful but harder to use, and this project's selling point is simplicity.
+
+---
+
+## Sources
+- [Facepunch Wiki: Creating a server](https://wiki.facepunch.com/rust/Creating-a-server)
+- [Valve Developer Wiki: Rust Dedicated Server](https://developer.valvesoftware.com/wiki/Rust_Dedicated_Server)
+- [Facepunch Wiki: Server wipe timer](https://wiki.facepunch.com/rust/server-wipe-timer~diff:551838)
+- [gorcon/websocket (WebRCON client)](https://github.com/gorcon/websocket)
+- [webrconjs (Node WebRCON)](https://npmjs.org/package/webrconjs)
+- [uMod forum: Rust RCON protocol](https://umod.org/community/rust/3012-information-on-rust-rcon-protocol)
+- [Supercraft: Carbon vs Oxide](https://supercraft.host/wiki/rust/carbon_vs_oxide/)
+- [Space-Node: Carbon vs Oxide 2026](https://space-node.net/blog/carbon-vs-oxide-rust-modding-framework-2026)
+- [Host Havoc: Install Oxide](https://hosthavoc.com/wiki/game-servers/rust/install-oxide)
+- [GameSpot: Rust force wipe schedule](https://www.gamespot.com/articles/rust-force-wipes-schedule-explained/1100-6505244/)
+- [low.ms: Rust Wipe Schedule 2026](https://low.ms/blog/rust-wipe-schedule-2026)
+- [Host Havoc: Schedule a wipe](https://hosthavoc.com/en-GB/wiki/game-servers/rust/schedule-wipe)

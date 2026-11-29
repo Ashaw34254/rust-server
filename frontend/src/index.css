@@ -1,0 +1,10 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-rust-500: #ce422b;
+  --color-rust-600: #b33a26;
+}
+
+html {
+  color-scheme: dark;
+}
