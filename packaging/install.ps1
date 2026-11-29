@@ -37,12 +37,9 @@ if (-not (Test-Path (Join-Path $src 'node\node.exe'))) {
   throw "This doesn't look like a RustDeck release folder (node\node.exe is missing). Unzip the whole release first."
 }
 
-# 1. Stop the RustDeck that's running now (the game server is a separate process and keeps running).
-$existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-if ($existing) {
-  Step 'Stopping the running RustDeck (your Rust server keeps running)'
-  Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-}
+# 1. Stop the RustDeck that's running now. Only its node.exe is stopped, not the scheduled task:
+#    ending the task could also end processes it started, including the Rust server.
+Step 'Stopping the running RustDeck (your Rust server keeps running)'
 Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
   Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($InstallDir, [StringComparison]::OrdinalIgnoreCase) } |
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

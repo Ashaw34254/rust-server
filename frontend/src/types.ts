@@ -178,6 +178,25 @@ export interface HistoryPoint {
 
 export type HistoryRange = '24h' | '7d' | '30d';
 
+export interface UpdateInfo {
+  current: string;
+  repo: string | null;
+  latest: {
+    version: string;
+    tag: string;
+    name: string;
+    notes: string;
+    publishedAt: string;
+    url: string;
+    asset: { name: string; size: number } | null;
+  } | null;
+  updateAvailable: boolean;
+  checkedAt: number | null;
+  error: string | null;
+  canSelfUpdate: boolean;
+  installing: boolean;
+}
+
 export interface ConvarInfo {
   name: string;
   label: string;
@@ -322,6 +341,7 @@ export interface BanListsInfo {
 }
 
 export interface IntegrationsInfo {
+  githubToken: string | null;
   steamApiKey: string | null;
   discordWebhook: string | null;
   alerts: Record<string, boolean>;

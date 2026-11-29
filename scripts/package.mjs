@@ -35,7 +35,11 @@ step('Copying the backend + installing production dependencies');
 fs.cpSync(path.join(root, 'backend/dist'), path.join(stage, 'backend/dist'), { recursive: true });
 fs.writeFileSync(
   path.join(stage, 'backend/package.json'),
-  JSON.stringify({ name: backendPkg.name, version, private: true, type: 'module', dependencies: backendPkg.dependencies }, null, 2),
+  JSON.stringify(
+    { name: backendPkg.name, version, private: true, type: 'module', repository: backendPkg.repository, dependencies: backendPkg.dependencies },
+    null,
+    2,
+  ),
 );
 execSync('npm install --omit=dev --no-audit --no-fund --no-package-lock --loglevel=error', {
   cwd: path.join(stage, 'backend'),

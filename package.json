@@ -12,9 +12,14 @@
     "build": "npm run build -w frontend && npm run build -w backend",
     "start": "npm run start -w backend",
     "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "release": "node scripts/release.mjs"
   },
   "devDependencies": {
     "concurrently": "^10.0.7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ashaw34254/rust-server"
   }
 }

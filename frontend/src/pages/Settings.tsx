@@ -3,6 +3,7 @@ import { api } from '../api';
 import { NetworkPanel } from '../components/Network';
 import { RemoteAccessPanel } from '../components/RemoteAccess';
 import { AuditPanel, MyAccountPanel, TeamPanel } from '../components/Team';
+import { UpdatesPanel } from '../components/Updates';
 import type { Settings, Status, UserRole } from '../types';
 import { Button, Card, Field, inputClass } from '../ui';
 
@@ -219,6 +220,9 @@ export function SettingsPage({
         <>
           <Card title="Team">
             <TeamPanel me={user.username} />
+          </Card>
+          <Card title="RustDeck updates">
+            <UpdatesPanel />
           </Card>
           <Card title="Login & remote dashboard">
             <RemoteAccessPanel onAuthChange={onAuthChange} />

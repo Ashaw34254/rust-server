@@ -78,6 +78,7 @@ import { server } from './serverManager.js';
 import { getSettings, loadSettings, updateSettings } from './settings.js';
 import { version } from './runtime.js';
 import { listConvars, rawConfig, resetConvar, saveRawConfig, setConvar } from './config.js';
+import { checkForUpdate, installUpdate, updateState } from './updater.js';
 import {
   createGroup,
   deleteGroup,
@@ -208,6 +209,7 @@ function requiredRole(method: string, url: string): Role {
     url.startsWith('/api/access') ||
     url.startsWith('/api/setup/') ||
     url.startsWith('/api/integrations') ||
+    url.startsWith('/api/update') ||
     url === '/api/network/firewall' ||
     url === '/api/network/boot'
   ) {
@@ -723,6 +725,14 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
       .filter((r) => r.flags.length > 0)
       .sort((a, b) => (b.antihack.last ?? b.steam?.checkedAt ?? 0) - (a.antihack.last ?? a.steam?.checkedAt ?? 0)),
   );
+
+  // ----- RustDeck self-update (owner) -----
+  app.get('/api/update', async () => updateState());
+  app.post('/api/update/check', async () => checkForUpdate());
+  app.post('/api/update/install', async (_req, reply) => {
+    await installUpdate();
+    return reply.code(202).send({ ok: true });
+  });
 
   // ----- advanced config editor (server.cfg custom section + live convars) -----
   app.get('/api/config/convars', async () => listConvars());

@@ -6,6 +6,7 @@ import type {
   BanListsInfo,
   BanSource,
   ConvarInfo,
+  UpdateInfo,
   FlaggedPlayer,
   HistoryPoint,
   HistoryRange,
@@ -151,6 +152,10 @@ export const api = {
     call<PermGroup>('POST', `/api/perms/groups/${encodeURIComponent(name)}/members`, { steamId, member }),
   permUser: (steamId: string) => call<PermUser>('GET', `/api/perms/users/${steamId}`),
   setUserPerm: (steamId: string, perm: string, granted: boolean) => call<PermUser>('POST', `/api/perms/users/${steamId}/perm`, { perm, granted }),
+
+  updateState: () => call<UpdateInfo>('GET', '/api/update'),
+  checkUpdate: () => call<UpdateInfo>('POST', '/api/update/check'),
+  installUpdate: () => call('POST', '/api/update/install'),
 
   convars: () => call<{ online: boolean; convars: ConvarInfo[] }>('GET', '/api/config/convars'),
   setConvar: (name: string, value: string) =>

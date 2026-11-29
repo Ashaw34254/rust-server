@@ -26,11 +26,13 @@ try { $dataFolder = (Get-Content (Join-Path $config 'rustdeck.json') -Raw | Conv
 Write-Host ''
 Write-Host 'Removing RustDeck...' -ForegroundColor White
 
+# Unregister without ending the task: ending it could also end processes it started (the Rust
+# server). RustDeck's own node.exe is stopped by path below.
 if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
-  Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
   Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
   Write-Host '  > Boot task removed'
 }
+Unregister-ScheduledTask -TaskName 'RustDeck-Update' -Confirm:$false -ErrorAction SilentlyContinue
 Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
   Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($InstallDir, [StringComparison]::OrdinalIgnoreCase) } |
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

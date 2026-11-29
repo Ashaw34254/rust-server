@@ -21,6 +21,8 @@ export const ALERT_EVENTS = {
 export type AlertEvent = keyof typeof ALERT_EVENTS;
 
 interface Integrations {
+  /** Read-only GitHub token, only needed when RustDeck updates from a private repository. */
+  githubToken: string | null;
   steamApiKey: string | null;
   discordWebhook: string | null;
   alerts: Record<AlertEvent, boolean>;
@@ -37,6 +39,7 @@ interface Integrations {
 const file = () => path.join(configDir, 'integrations.json');
 
 const defaults = (): Integrations => ({
+  githubToken: null,
   steamApiKey: null,
   discordWebhook: null,
   alerts: { suspicious: true, antihack: true, bans: true, crash: true, online: false, maintenance: true, performance: true, backupFailed: true },
@@ -69,6 +72,7 @@ const mask = (s: string | null) => (s ? `••••${s.slice(-4)}` : null);
 export function integrationsView() {
   const i = integrations();
   return {
+    githubToken: mask(i.githubToken),
     steamApiKey: mask(i.steamApiKey),
     discordWebhook: i.discordWebhook ? i.discordWebhook.replace(/\/[^/]+$/, '/••••') : null,
     alerts: i.alerts,
@@ -81,12 +85,18 @@ const WEBHOOK_RE = /^https:\/\/(discord\.com|discordapp\.com|canary\.discord\.co
 
 /** Saves changes. A secret field of "" clears it, and undefined leaves it alone. */
 export function updateIntegrations(patch: {
+  githubToken?: unknown;
   steamApiKey?: unknown;
   discordWebhook?: unknown;
   alerts?: unknown;
   screening?: unknown;
 }): void {
   const i = integrations();
+  if (patch.githubToken !== undefined) {
+    const t = String(patch.githubToken).trim();
+    if (t && !/^(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})$/.test(t)) throw new HttpError(400, 'That does not look like a GitHub token (ghp_… or github_pat_…).');
+    i.githubToken = t || null;
+  }
   if (patch.steamApiKey !== undefined) {
     const key = String(patch.steamApiKey).trim();
     if (key && !/^[0-9A-Fa-f]{32}$/.test(key)) throw new HttpError(400, 'A Steam Web API key is 32 letters/numbers (0-9, A-F).');

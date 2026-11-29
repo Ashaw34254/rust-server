@@ -181,7 +181,7 @@ Ordered by priority. ✅ means done; the other items are planned.
 |---|---|---|
 | 1 | **Verify on real RustDedicated** | AntiHack lines, `server.bansServerEndpoint`, `combatlog`, force-wipe build detection, Oxide/Carbon loading. Fix the code wherever the fake server got something wrong. Needs the VPS. |
 | 2 | ✅ **History that survives restarts** | SQLite through Node's built-in `node:sqlite` (no extra native dependency). Server metrics kept 30 days (30-second samples, thinned to 5-minute averages after 24 hours), operation/task history, player sessions. Charts get 24h / 7d / 30d ranges. |
-| 3 | **Self-update** | "RustDeck x.y is available → Update", reusing the installer's upgrade path. Needs a place to publish releases (e.g. GitHub Releases). |
+| 3 | ✅ **Self-update** | "RustDeck x.y is available → Update", reusing the installer's upgrade path. Needs a place to publish releases (e.g. GitHub Releases). |
 
 **Tier 2: bigger wins**
 
