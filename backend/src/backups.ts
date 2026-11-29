@@ -103,13 +103,20 @@ export async function createBackup(reason: BackupReason): Promise<BackupInfo> {
     const name = `${stamp()}_${reason}.zip`;
     const file = path.join(backupsDir(), name);
     jobs.set('Creating backup', null);
-    const tar = isWindows ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+    // Windows: bsdtar writes real zips (-a picks the format from .zip). Linux: GNU tar can't, so use zip.
+    const [exe, args] = isWindows
+      ? [path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-a', '-c', '-f', file, '-C', paths.serverDir, ...entries]]
+      : ['zip', ['-r', '-q', '-y', file, ...entries]];
     const errors: string[] = [];
-    const code = await runProcess(tar, ['-a', '-c', '-f', file, '-C', paths.serverDir, ...entries], paths.serverDir, (l) => errors.push(l));
-    // tar exits 1 if a file changed while being read (e.g. a log). The archive is still usable.
-    if (code > 1 || !fs.existsSync(file)) {
+    const code = await runProcess(exe, args, paths.serverDir, (l) => errors.push(l)).catch((err: NodeJS.ErrnoException) => {
+      if (err.code === 'ENOENT') throw new Error(`${exe} is not installed. On Ubuntu/Debian: sudo apt install zip unzip`);
+      throw err;
+    });
+    // tar exits 1, and zip 18, if a file changed or vanished while being read (e.g. a log). The archive is still usable.
+    const usable = isWindows ? code <= 1 : code === 0 || code === 18;
+    if (!usable || !fs.existsSync(file)) {
       fs.rmSync(file, { force: true });
-      throw new Error(`Creating the zip failed: ${errors.slice(-3).join(' ') || `tar exit code ${code}`}`);
+      throw new Error(`Creating the zip failed: ${errors.slice(-3).join(' ') || `${path.basename(exe)} exit code ${code}`}`);
     }
     const size = fs.statSync(file).size;
     created = { name, reason, createdAt: Date.now(), size };

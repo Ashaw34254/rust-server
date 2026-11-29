@@ -1,5 +1,6 @@
-import { reportsAgainst } from './reports.js';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import { reportsAgainst } from './reports.js';
 import path from 'node:path';
 import { alert, plain } from './alerts.js';
 import { errorMessage, HttpError } from './errors.js';
@@ -48,6 +49,9 @@ export interface Role {
 }
 
 const STEAM_ID = /^7656119\d{10}$/;
+
+/** 'change' when someone becomes (or stops being) a Rust owner/moderator. */
+export const roleEvents = new EventEmitter();
 const historyFile = () => path.join(paths.home, 'players.json');
 const cfgDir = () => path.join(paths.identityDir(getSettings().identity), 'cfg');
 
@@ -290,6 +294,7 @@ export async function setRole(steamIdIn: unknown, roleIn: unknown, nameIn?: unkn
     if (roleIn === 'moderator') lines.push(`moderatorid ${steamId} "${name}" "Added by RustDeck"`);
     writeCfg('users.cfg', lines);
   }
+  roleEvents.emit('change');
   log(
     'rustdeck',
     roleIn === 'none'

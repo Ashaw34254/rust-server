@@ -63,7 +63,10 @@ export function UpdatesPanel() {
                 Update to {info.latest.version}
               </Button>
             ) : (
-              <p className="text-neutral-400">This is a development copy. Update it with <code>git pull</code> and <code>npm run build</code>.</p>
+              <p className="text-neutral-400">
+                This copy updates from git: run <code>git pull</code>, then <code>npm run build</code> (on a Linux install, run{' '}
+                <code>sudo ./packaging/install-linux.sh</code> again instead).
+              </p>
             )}
           </div>
         </div>

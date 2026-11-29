@@ -83,12 +83,21 @@ export async function runJob(kind: Job['kind'], label: string, fn: () => Promise
   }
 }
 
-/** Unpacks a .zip or .tar.gz with the system tar (bsdtar on Windows 10+). */
+/**
+ * Unpacks a .zip or .tar.gz. Windows 10+ ships bsdtar, which reads both. On Linux, GNU tar
+ * can't read zip files, so those go through unzip.
+ */
 export async function extractArchive(archive: string, dest: string): Promise<void> {
-  const tar = isWindows ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
   fs.mkdirSync(dest, { recursive: true });
-  const code = await runProcess(tar, ['-xf', archive, '-C', dest], dest, (l) => log('rustdeck', l));
-  if (code !== 0) throw new Error(`Could not unpack ${path.basename(archive)} (tar exit code ${code}).`);
+  const zipOnLinux = !isWindows && /\.zip$/i.test(archive);
+  const [exe, args] = zipOnLinux
+    ? ['unzip', ['-o', '-q', archive, '-d', dest]]
+    : [isWindows ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar', ['-xf', archive, '-C', dest]];
+  const code = await runProcess(exe, args, dest, (l) => log('rustdeck', l)).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === 'ENOENT') throw new Error(`${exe} is not installed. On Ubuntu/Debian: sudo apt install zip unzip`);
+    throw err;
+  });
+  if (code !== 0) throw new Error(`Could not unpack ${path.basename(archive)} (${exe} exit code ${code}).`);
 }
 
 export async function download(url: string, dest: string, onProgress: (pct: number | null) => void) {

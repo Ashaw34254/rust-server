@@ -138,7 +138,7 @@ setInterval(() => void checkForUpdate(), 6 * 3_600_000).unref();
 
 /** Downloads, verifies and installs the latest release. RustDeck restarts itself as part of it. */
 export async function installUpdate(): Promise<void> {
-  if (!installedRelease()) throw new HttpError(409, 'This copy is a development checkout. Update it with git pull + npm run build.');
+  if (!installedRelease()) throw new HttpError(409, 'This copy updates from git: git pull, then npm run build (on Linux, run packaging/install-linux.sh again).');
   if (state.installing) throw new HttpError(409, 'An update is already being installed.');
   await checkForUpdate();
   const latest = state.latest;

@@ -12,8 +12,8 @@ import { getSettings } from './settings.js';
  * Oxide and Carbon plugin frameworks.
  * - Oxide overwrites DLLs in RustDedicated_Data/Managed. Removing it means a Steam "validate"
  *   to get the original files back.
- * - Carbon adds winhttp.dll + doorstop_config.ini (the loader) and a carbon/ folder. Removing
- *   the two loader files turns it off and keeps its plugins and configs.
+ * - Carbon adds a loader (winhttp.dll + doorstop_config.ini on Windows, libdoorstop.so on Linux)
+ *   and a carbon/ folder. Removing the loader turns it off and keeps its plugins and configs.
  * Every Rust update replaces game files, so the chosen framework is reinstalled after each update.
  */
 export type Framework = 'vanilla' | 'oxide' | 'carbon';
@@ -42,7 +42,11 @@ const SOURCES = {
 } as const;
 
 const managedDir = () => path.join(paths.serverDir, 'RustDedicated_Data', 'Managed');
-const carbonLoader = () => [path.join(paths.serverDir, 'winhttp.dll'), path.join(paths.serverDir, 'doorstop_config.ini')];
+/** The files that make the game load Carbon (Doorstop): a DLL proxy on Windows, a preload library on Linux. */
+const carbonLoader = () =>
+  isWindows
+    ? [path.join(paths.serverDir, 'winhttp.dll'), path.join(paths.serverDir, 'doorstop_config.ini')]
+    : [path.join(paths.serverDir, 'libdoorstop.so')];
 const modsFile = () => path.join(paths.home, 'mods.json');
 
 interface ModsRecord {
@@ -54,9 +58,7 @@ interface ModsRecord {
 export function detectFrameworks() {
   return {
     oxide: fs.existsSync(path.join(managedDir(), 'Oxide.Core.dll')),
-    carbon:
-      fs.existsSync(path.join(paths.serverDir, 'winhttp.dll')) &&
-      fs.existsSync(path.join(paths.serverDir, 'carbon', 'managed', 'Carbon.Preloader.dll')),
+    carbon: fs.existsSync(carbonLoader()[0]) && fs.existsSync(path.join(paths.serverDir, 'carbon', 'managed', 'Carbon.Preloader.dll')),
   };
 }
 

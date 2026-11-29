@@ -474,6 +474,8 @@ export interface NetworkInfo {
     missing: { port: number; protocol: string; purpose: string }[];
     blockingRules: number;
     ok: boolean;
+    kind?: 'windows' | 'ufw';
+    installed?: boolean;
   };
   gateway: string | null;
   lan: string[];

@@ -29,18 +29,38 @@ function PortTable({ info }: { info: NetworkInfo }) {
 function FirewallCard({ info, reload }: { info: NetworkInfo; reload: () => void }) {
   const { busy, error, run } = useAction();
   const fw = info.firewall;
-  if (!fw.supported) return null;
+  const linux = fw.kind === 'ufw';
+  const name = linux ? 'ufw' : 'Windows Firewall';
+  if (!fw.supported) {
+    if (!linux) return null;
+    return (
+      <div className="space-y-3 rounded-xl border border-neutral-800 p-4">
+        <div className="font-medium">1. Firewall on this machine (ufw)</div>
+        <Notice tone="info">
+          {fw.installed
+            ? 'RustDeck may not read or change ufw. Run packaging/install-linux.sh (it allows this), or open the ports below with sudo ufw allow.'
+            : "ufw isn't installed, so this machine isn't blocking any ports with it. If you use another firewall (iptables, nftables), open the ports below in it."}
+        </Notice>
+      </div>
+    );
+  }
   return (
     <div className="space-y-3 rounded-xl border border-neutral-800 p-4">
-      <div className="font-medium">1. Windows Firewall (on this machine)</div>
+      <div className="font-medium">1. {name} (on this machine)</div>
       {fw.firewallOff ? (
-        <Notice tone="warn">Windows Firewall is switched off, so it won't block players. (Your VPS provider's firewall still applies.)</Notice>
+        <Notice tone={linux ? 'info' : 'warn'}>
+          {linux
+            ? "ufw is off, so it isn't blocking players. RustDeck won't turn it on for you (that could lock you out of SSH). If you turn it on yourself, allow SSH first, then use the button that appears here."
+            : "Windows Firewall is switched off, so it won't block players. (Your VPS provider's firewall still applies.)"}
+        </Notice>
       ) : fw.ok ? (
-        <Notice tone="ok">Windows Firewall lets players in on all the ports below.</Notice>
+        <Notice tone="ok">{name} lets players in on all the ports below.</Notice>
       ) : (
         <Notice tone="warn">
           {fw.missing.length > 0 && (
-            <div>Windows Firewall is blocking: {fw.missing.map((m) => `${m.protocol} ${m.port}`).join(', ')}.</div>
+            <div>
+              {name} is blocking: {fw.missing.map((m) => `${m.protocol} ${m.port}`).join(', ')}.
+            </div>
           )}
           {fw.blockingRules > 0 && (
             <div>There {fw.blockingRules === 1 ? 'is a rule' : `are ${fw.blockingRules} rules`} blocking RustDedicated.exe (from a cancelled Windows prompt).</div>
@@ -50,9 +70,9 @@ function FirewallCard({ info, reload }: { info: NetworkInfo; reload: () => void 
       {!fw.firewallOff && (
         <div className="flex flex-wrap items-center gap-3">
           <Button variant={fw.ok ? 'secondary' : 'primary'} disabled={busy} onClick={() => void run(api.applyFirewall).then(reload)}>
-            {busy ? 'Updating firewall…' : fw.ok ? 'Re-apply firewall rules' : 'Fix Windows Firewall for me'}
+            {busy ? 'Updating firewall…' : fw.ok ? 'Re-apply firewall rules' : `Fix ${name} for me`}
           </Button>
-          {!info.admin && <span className="text-xs text-neutral-500">Windows will ask for administrator permission.</span>}
+          {!info.admin && !linux && <span className="text-xs text-neutral-500">Windows will ask for administrator permission.</span>}
         </div>
       )}
       <ErrorBox message={error} />

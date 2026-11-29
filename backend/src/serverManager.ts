@@ -43,7 +43,15 @@ function isPidAlive(pid: number): boolean {
 
 async function isRustProcess(pid: number): Promise<boolean> {
   if (!isPidAlive(pid)) return false;
-  if (!isWindows) return true;
+  if (!isWindows) {
+    // Linux: the PID may have been reused by something else since RustDeck last ran.
+    try {
+      const cmd = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+      return fakeServerScript ? cmd.includes('fake-rust-server') : cmd.includes('RustDedicated');
+    } catch {
+      return process.platform !== 'linux'; // no /proc (macOS): trust the PID
+    }
+  }
   try {
     const { stdout } = await execFileAsync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']);
     const exe = fakeServerScript ? path.basename(process.execPath) : path.basename(paths.serverExe);
@@ -56,10 +64,36 @@ async function isRustProcess(pid: number): Promise<boolean> {
 async function killTree(pid: number): Promise<void> {
   try {
     if (isWindows) await execFileAsync('taskkill', ['/PID', String(pid), '/T', '/F']);
-    else process.kill(pid, 'SIGKILL');
+    else {
+      // The server runs in its own process group (detached), so this takes any children too.
+      try {
+        process.kill(-pid, 'SIGKILL');
+      } catch {
+        process.kill(pid, 'SIGKILL');
+      }
+    }
   } catch {
     // The process is already gone.
   }
+}
+
+/**
+ * Environment for the game server. On Linux, Rust needs its bundled libraries on the library path
+ * (what Facepunch's runds.sh does), and Carbon loads through Doorstop with LD_PRELOAD.
+ */
+function launchEnv(): NodeJS.ProcessEnv {
+  if (isWindows || fakeServerScript) return process.env;
+  const env = { ...process.env };
+  const plugins = path.join(paths.serverDir, 'RustDedicated_Data', 'Plugins', 'x86_64');
+  env.LD_LIBRARY_PATH = [plugins, env.LD_LIBRARY_PATH].filter(Boolean).join(':');
+  const doorstop = path.join(paths.serverDir, 'libdoorstop.so');
+  const preloader = path.join(paths.serverDir, 'carbon', 'managed', 'Carbon.Preloader.dll');
+  if (getSettings().modFramework === 'carbon' && fs.existsSync(doorstop) && fs.existsSync(preloader)) {
+    env.DOORSTOP_ENABLED = '1';
+    env.DOORSTOP_TARGET_ASSEMBLY = preloader;
+    env.LD_PRELOAD = [doorstop, env.LD_PRELOAD].filter(Boolean).join(':');
+  }
+  return env;
 }
 
 function timestamp(): string {
@@ -156,6 +190,7 @@ export class ServerManager extends EventEmitter {
         // keeps the game server running if RustDeck closes, and RustDeck re-attaches later.
         detached: true,
         stdio: ['ignore', out, out],
+        env: launchEnv(),
       });
     } finally {
       fs.closeSync(out);

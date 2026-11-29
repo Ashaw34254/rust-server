@@ -9,6 +9,7 @@ import { log } from './logs.js';
 import { isWindows } from './paths.js';
 import type { Settings } from './settings.js';
 import { lanAddresses } from './system.js';
+import { bootInstalled, defaultGateway, isRoot, setBoot, ufwApply, ufwStatus } from './linux.js';
 
 const execFileAsync = promisify(execFile);
 const FIREWALL_GROUP = 'RustDeck';
@@ -25,7 +26,7 @@ async function powershell(script: string, timeout = 20_000): Promise<string> {
 
 let adminCache: boolean | null = null;
 export async function isAdmin(): Promise<boolean> {
-  if (!isWindows) return process.getuid?.() === 0;
+  if (!isWindows) return isRoot() || (await ufwStatus()).canRun;
   if (adminCache === null) {
     adminCache =
       (await powershell(
@@ -111,16 +112,37 @@ export interface FirewallStatus {
   /** Block rules Windows made for RustDedicated.exe (from a cancelled "allow access" prompt). */
   blockingRules: number;
   ok: boolean;
+  /** Which firewall this is about: Windows Firewall or ufw (Linux). */
+  kind?: 'windows' | 'ufw';
+  /** Linux: whether ufw is installed at all. */
+  installed?: boolean;
 }
 
 export async function networkInfo(needed: NeededPort[]) {
   const lan = lanAddresses();
   if (!isWindows) {
+    // Linux: ufw. When it's off (the default on most VPS images) nothing on this machine blocks the ports.
+    const st = await ufwStatus();
+    const missing = st.active
+      ? needed
+          .filter((n) => !st.rules.some((r) => r.port === n.port && (r.protocol === n.protocol || r.protocol === 'ANY')))
+          .map(({ port, protocol, purpose }) => ({ port, protocol, purpose }))
+      : [];
+    const gateway = defaultGateway();
+    const prefix = gateway?.split('.').slice(0, 3).join('.');
     return {
-      firewall: { supported: false, firewallOff: false, missing: [], blockingRules: 0, ok: true } as FirewallStatus,
-      gateway: null as string | null,
+      firewall: {
+        supported: st.installed && st.canRun,
+        kind: 'ufw' as const,
+        installed: st.installed,
+        firewallOff: !st.active,
+        missing,
+        blockingRules: 0,
+        ok: !st.active || missing.length === 0,
+      } as FirewallStatus,
+      gateway,
       lan,
-      primaryLan: lan[0] ?? null,
+      primaryLan: lan.find((ip) => prefix && ip.startsWith(`${prefix}.`)) ?? lan[0] ?? null,
       admin: await isAdmin(),
     };
   }
@@ -161,7 +183,7 @@ export async function networkInfo(needed: NeededPort[]) {
   const primaryLan = lan.find((ip) => prefix && ip.startsWith(`${prefix}.`)) ?? lan[0] ?? null;
 
   return {
-    firewall: { supported: true, firewallOff, missing, blockingRules, ok: firewallOff || (missing.length === 0 && blockingRules === 0) },
+    firewall: { supported: true, kind: 'windows', firewallOff, missing, blockingRules, ok: firewallOff || (missing.length === 0 && blockingRules === 0) },
     gateway,
     lan,
     primaryLan,
@@ -171,7 +193,10 @@ export async function networkInfo(needed: NeededPort[]) {
 
 /** Replaces RustDeck's firewall rules with ones for the current ports and removes Rust block rules. */
 export async function applyFirewall(needed: NeededPort[]): Promise<void> {
-  if (!isWindows) throw new HttpError(400, 'Automatic firewall setup is only available on Windows.');
+  if (!isWindows) {
+    await ufwApply(needed);
+    return;
+  }
   const lines = [
     `Remove-NetFirewallRule -Group '${FIREWALL_GROUP}' -ErrorAction SilentlyContinue`,
     ...(['UDP', 'TCP'] as const).flatMap((proto) => {
@@ -225,7 +250,7 @@ export async function steamListing(ip: string, gamePort: number) {
 const TASK_NAME = 'RustDeck';
 
 export async function bootTaskInstalled(): Promise<boolean> {
-  if (!isWindows) return false;
+  if (!isWindows) return bootInstalled();
   const out = await powershell(
     `if (Get-ScheduledTask -TaskName '${TASK_NAME}' -ErrorAction SilentlyContinue) { 'yes' } else { 'no' }`,
   ).catch(() => 'no');
@@ -234,7 +259,10 @@ export async function bootTaskInstalled(): Promise<boolean> {
 
 /** Registers a Windows scheduled task that starts RustDeck (as SYSTEM) when the machine boots. */
 export async function setBootTask(enabled: boolean, entryScript: string, workDir: string): Promise<void> {
-  if (!isWindows) throw new HttpError(400, 'Start-on-boot is only automated on Windows so far.');
+  if (!isWindows) {
+    await setBoot(enabled, entryScript, workDir);
+    return;
+  }
   if (enabled && !fs.existsSync(entryScript)) {
     throw new HttpError(400, 'Build RustDeck first (npm run build). Start-on-boot runs the built version.');
   }

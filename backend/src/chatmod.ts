@@ -6,7 +6,7 @@ import { errorMessage, HttpError } from './errors.js';
 import { addNote } from './history.js';
 import { log } from './logs.js';
 import { paths } from './paths.js';
-import { kick, listRoles } from './players.js';
+import { kick, listRoles, roleEvents } from './players.js';
 import { rcon } from './rconClient.js';
 import { server } from './serverManager.js';
 import { stats } from './stats.js';
@@ -144,6 +144,7 @@ const strikes = new Map<string, number[]>();
 const recent = new Map<string, { ts: number; text: string }[]>();
 
 let staffCache: { at: number; ids: Set<string> } = { at: 0, ids: new Set() };
+roleEvents.on('change', () => (staffCache = { at: 0, ids: new Set() }));
 function isStaff(steamId: string): boolean {
   if (Date.now() - staffCache.at > 60_000) {
     try {

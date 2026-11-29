@@ -383,7 +383,7 @@ function LaunchStep({
           </label>
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span>
-              Start RustDeck when Windows boots:{' '}
+              Start RustDeck when this machine boots:{' '}
               <b>{bootTask === null ? '…' : bootTask ? 'On' : 'Off'}</b>
             </span>
             {bootTask !== null && (
@@ -396,7 +396,7 @@ function LaunchStep({
             )}
           </div>
           <p className="text-xs text-neutral-500">
-            With both on, your server comes back by itself after the VPS restarts (for example after Windows updates).
+            With both on, your server comes back by itself after the VPS restarts (for example after system updates).
           </p>
           <ErrorBox message={boot.error} />
         </div>

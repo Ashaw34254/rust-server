@@ -1,7 +1,7 @@
 # RustDeck
 
 An easy dashboard for installing and running a Rust dedicated server, built for a **Windows Server VPS**
-(and it also works on a home Windows PC). See [PLAN.md](PLAN.md) for the roadmap.
+(it also works on a home Windows PC, and on an Ubuntu/Debian Linux VPS). See [PLAN.md](PLAN.md) for the roadmap.
 
 ## Put it on a Windows Server VPS
 
@@ -37,6 +37,39 @@ are kept, and a running Rust server keeps running. **Uninstalling:** run
 | Accounts, certificate, keys, RustDeck log | `C:\ProgramData\RustDeck` (`rustdeck.log`) |
 | Rust server, saves, backups | the data folder chosen in the wizard |
 | Port | `PORT=` in `C:\Program Files\RustDeck\.env` (or `install.ps1 -Port 8090`) |
+
+## Put it on a Linux VPS (Ubuntu / Debian)
+
+1. Clone the repository on the VPS and run the installer:
+
+   ```bash
+   git clone https://github.com/Ashaw34254/rust-server.git && cd rust-server
+   sudo ./packaging/install-linux.sh          # or --port 8090
+   ```
+
+   It installs zip, unzip, ufw and the 32-bit runtime SteamCMD needs (and Node.js 22 if missing), creates a
+   `rustdeck` system user, builds RustDeck into `/opt/rustdeck` and runs it as the `rustdeck` systemd service,
+   started at boot.
+2. The dashboard listens on the VPS itself only. From your computer, open an SSH tunnel and browse to
+   **http://localhost:8080**:
+
+   ```bash
+   ssh -L 8080:localhost:8080 you@your-vps
+   ```
+3. Follow the same setup wizard. Once the HTTPS remote dashboard is on, you don't need the tunnel any more.
+
+| What | Where |
+|---|---|
+| Program | `/opt/rustdeck` |
+| Accounts, certificate, keys, RustDeck log | `/home/rustdeck/.config/rustdeck` (also `journalctl -u rustdeck`) |
+| Rust server, saves, backups | the data folder chosen in the wizard (default `/home/rustdeck/RustDeck`) |
+
+- **Firewall:** RustDeck manages its own rules in **ufw** (the installer lets the `rustdeck` user run `ufw`
+  through sudo, and nothing else). It never turns ufw on, because that could lock you out of SSH. If you turn it
+  on yourself, run `sudo ufw allow OpenSSH` first.
+- **Restarting RustDeck** (`sudo systemctl restart rustdeck`) keeps the Rust server running. RustDeck re-attaches to it.
+- **Upgrading:** `git pull`, then run `install-linux.sh` again. **Uninstalling:**
+  `sudo /opt/rustdeck/packaging/uninstall-linux.sh` (server files and backups are kept).
 
 ## Dashboard tabs
 

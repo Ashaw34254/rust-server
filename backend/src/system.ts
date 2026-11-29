@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { paths } from './paths.js';
+import { missingTools } from './linux.js';
+import { isWindows, paths } from './paths.js';
 
 const GB = 1024 ** 3;
 
@@ -58,6 +59,15 @@ export async function systemInfo(installed: boolean) {
       hint: os.cpus().length >= 4 ? undefined : 'Rust runs best on a CPU with 4 or more threads.',
     },
   ];
+  if (!isWindows) {
+    const missing = missingTools();
+    checks.push({
+      label: 'Linux packages',
+      value: missing.length ? `Missing: ${missing.map((m) => m.tool).join(', ')}` : 'zip, unzip and 32-bit libraries are installed',
+      level: missing.length ? 'bad' : 'ok',
+      hint: missing.length ? `Install them: sudo apt install ${[...new Set(missing.map((m) => m.pkg))].join(' ')}` : undefined,
+    });
+  }
 
   return {
     platform: `${os.type()} ${os.release()}`,

@@ -2,7 +2,7 @@
 
 **Goal:** One app that takes someone with no server experience from nothing to a running, manageable Rust server, all done through a web dashboard with no command line.
 
-**Target:** Windows 10/11 first (your machine). Linux support later.
+**Target:** Windows 10/11 and Windows Server first, plus Ubuntu/Debian Linux.
 
 ---
 
@@ -179,7 +179,7 @@ Ordered by priority. ✅ means done; the other items are planned.
 
 | # | Item | Notes |
 |---|---|---|
-| 1 | **Verify on real RustDedicated** | AntiHack lines, `server.bansServerEndpoint`, `combatlog`, force-wipe build detection, Oxide/Carbon loading. Also the real Discord bot (tested against a mock gateway) the real RustMaps API (tested against a mock built from two open-source clients), the F7 report message format, `mutechat`/`unmutechat`, and off-site backups to a real R2/B2 bucket (tested against moto with signature checking on). Fix the code wherever the fake server got something wrong. Needs the VPS. |
+| 1 | **Verify on real RustDedicated** | AntiHack lines, `server.bansServerEndpoint`, `combatlog`, force-wipe build detection, Oxide/Carbon loading. Also the real Discord bot (tested against a mock gateway) the real RustMaps API (tested against a mock built from two open-source clients), the F7 report message format, `mutechat`/`unmutechat`, Carbon on Linux (Doorstop variables), and off-site backups to a real R2/B2 bucket (tested against moto with signature checking on). Fix the code wherever the fake server got something wrong. Needs the VPS. |
 | 2 | ✅ **History that survives restarts** | SQLite through Node's built-in `node:sqlite` (no extra native dependency). Server metrics kept 30 days (30-second samples, thinned to 5-minute averages after 24 hours), operation/task history, player sessions. Charts get 24h / 7d / 30d ranges. |
 | 3 | ✅ **Self-update** | "RustDeck x.y is available → Update", reusing the installer's upgrade path. Needs a place to publish releases (e.g. GitHub Releases). |
 
@@ -209,7 +209,7 @@ Ordered by priority. ✅ means done; the other items are planned.
 |---|---|---|
 | 14 | ✅ **Let's Encrypt with your domain** | No browser warning, easier for moderators. Built-in ACME client (HTTP-01 on port 80), renewed 30 days before expiry and swapped in without a restart. Tested end to end against Pebble, Let's Encrypt's test server. |
 | 15 | **Several servers in one RustDeck** | Server switcher, shared bans and admins. |
-| 16 | **Linux support** | Ubuntu with systemd and ufw. |
+| 16 | ✅ **Linux support** | Ubuntu/Debian with systemd and ufw: `packaging/install-linux.sh` (service user, sudo for ufw only, `KillMode=process` so restarts keep the game running), zip backups, Carbon via Doorstop `LD_PRELOAD`, Rust's library path, `/proc` process checks, disk list from `/proc/mounts`. Tested in an Ubuntu 24.04 container with the fake server (no systemd there, so the service was started by hand). |
 | 17 | **Server listing sites** | rust-servers.net vote rewards, BattleMetrics links. |
 | 18 | **FiveM (GTA V) support** | A second game behind a game adapter. See section 5d. |
 
