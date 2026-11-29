@@ -438,6 +438,19 @@ export interface AccessInfo {
   error: string | null;
   fingerprint: string | null;
   publicIp: string | null;
+  domain: DomainState;
+}
+
+export interface DomainState {
+  domain: string | null;
+  email: string | null;
+  staging: boolean;
+  active: boolean;
+  expires: number | null;
+  issuer: string | null;
+  lastError: string | null;
+  lastAttempt: number | null;
+  busy: boolean;
 }
 
 export interface Drive {

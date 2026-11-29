@@ -6,6 +6,7 @@ import type {
   BanListsInfo,
   BanSource,
   ConvarInfo,
+  DomainState,
   ChatLine,
   ChatModConfig,
   MuteInfo,
@@ -103,6 +104,7 @@ export const api = {
 
   access: () => call<AccessInfo>('GET', '/api/access'),
   setRemote: (enabled: boolean, port: number) => call('POST', '/api/access/remote', { enabled, port }),
+  setDomain: (d: { domain: string; email?: string; staging?: boolean }) => call<DomainState>('POST', '/api/access/domain', d),
   newCertificate: () => call<{ fingerprint: string | null }>('POST', '/api/access/certificate'),
 
   drives: () => call<{ drives: Drive[]; home: string; homeFromEnv: boolean; minFreeGb: number }>('GET', '/api/setup/drives'),

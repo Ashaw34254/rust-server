@@ -1,5 +1,5 @@
 import { loadAccess } from './access.js';
-import { applyRemote, buildApp } from './app.js';
+import { applyRemote, buildApp, renewIfDue } from './app.js';
 import { setOnlineProvider } from './banlists.js';
 import { checkMessage } from './chatmod.js';
 import { discordBot } from './discordBot.js';
@@ -94,6 +94,7 @@ try {
   process.exit(inUse ? 2 : 1);
 }
 await applyRemote();
+void renewIfDue();
 discordBot.apply();
 
 log('rustdeck', `RustDeck ${version} is running. Data folder: ${paths.home}`);

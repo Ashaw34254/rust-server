@@ -67,7 +67,9 @@ are kept, and a running Rust server keeps running. **Uninstalling:** run
   - **Admin**: runs the server, but can't manage accounts, remote access or Steam/Discord keys
   - **Moderator**: watches the server, kicks/bans/unbans and makes announcements; can't use the console, settings or see the RCON password
 - Every change is recorded in the activity log, along with who made it.
-- The remote dashboard is HTTPS-only and needs a sign-in. 5 failed sign-ins lock out an address for 15 minutes.
+- The remote dashboard is HTTPS-only and needs a sign-in. With your own domain (Settings → Remote access), RustDeck gets a free
+  Let's Encrypt certificate and renews it, so browsers show no warning. That needs TCP 80 open for the domain check.
+- 5 failed sign-ins lock out an address for 15 minutes.
 - Sessions are signed cookies (HttpOnly, Secure, SameSite=Strict). A password or role change, or "sign out on all devices", ends that user's sessions.
 - Ban-list share links carry the sharing server's certificate fingerprint. The token is only sent after that fingerprint checks out.
 - RCON only listens on 127.0.0.1 and is never exposed.

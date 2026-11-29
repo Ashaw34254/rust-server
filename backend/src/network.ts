@@ -1,3 +1,4 @@
+import { domainState } from './acme.js';
 import { execFile } from 'node:child_process';
 import dgram from 'node:dgram';
 import fs from 'node:fs';
@@ -70,6 +71,7 @@ export function neededPorts(s: Settings, remote: { enabled: boolean; port: numbe
     { port: s.appPort, protocol: 'TCP', purpose: 'Rust+ companion app', public: true },
   ];
   if (remote.enabled) ports.push({ port: remote.port, protocol: 'TCP', purpose: 'RustDeck dashboard (HTTPS)', public: true });
+  if (remote.enabled && domainState().domain) ports.push({ port: 80, protocol: 'TCP', purpose: "Let's Encrypt domain check (certificate renewal)", public: true });
   return ports;
 }
 

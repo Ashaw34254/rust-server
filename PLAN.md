@@ -207,7 +207,7 @@ Ordered by priority. ✅ means done; the other items are planned.
 
 | # | Item | Notes |
 |---|---|---|
-| 14 | **Let's Encrypt with your domain** | No browser warning, easier for moderators. |
+| 14 | ✅ **Let's Encrypt with your domain** | No browser warning, easier for moderators. Built-in ACME client (HTTP-01 on port 80), renewed 30 days before expiry and swapped in without a restart. Tested end to end against Pebble, Let's Encrypt's test server. |
 | 15 | **Several servers in one RustDeck** | Server switcher, shared bans and admins. |
 | 16 | **Linux support** | Ubuntu with systemd and ufw. |
 | 17 | **Server listing sites** | rust-servers.net vote rewards, BattleMetrics links. |

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
@@ -29,6 +30,7 @@ import {
 } from './access.js';
 import { audit, readAudit } from './audit.js';
 import { discordBot } from './discordBot.js';
+import { domainCertificate, domainState, issueCertificate, needsRenewal, setDomain } from './acme.js';
 import { downloadRemote, listRemote, offsiteState, queueUpload, testOffsite } from './offsite.js';
 import { closeReport, reportsView } from './reports.js';
 import { chatModConfig, listMutes, mute, muteFor, unmute, updateChatModConfig } from './chatmod.js';
@@ -166,6 +168,34 @@ async function certificateIps(): Promise<string[]> {
   return [...lanAddresses(), ...(ip ? [ip] : [])];
 }
 
+/** The Let's Encrypt certificate for the owner's domain, if there is a current one. */
+function currentTls(): Tls | null {
+  const d = domainCertificate();
+  if (!d || d.expires < Date.now()) return null;
+  return { cert: d.cert, key: d.key, fingerprint: new crypto.X509Certificate(d.cert).fingerprint256 };
+}
+
+/** Puts a new certificate on the running HTTPS listener without dropping anyone. */
+function swapCertificate(): void {
+  const tls = currentTls();
+  if (!tls || !remote.app) return;
+  (remote.app.server as unknown as import('node:tls').Server).setSecureContext({ cert: tls.cert, key: tls.key });
+  remote.fingerprint = tls.fingerprint;
+}
+
+/** Renews the domain certificate when it's due (checked at startup and twice a day). */
+export async function renewIfDue(): Promise<void> {
+  if (!needsRenewal()) return;
+  try {
+    await issueCertificate();
+    if (remote.app) swapCertificate();
+    else await applyRemote();
+  } catch {
+    // already logged and shown in Settings
+  }
+}
+setInterval(() => void renewIfDue(), 12 * 3_600_000).unref();
+
 /** Starts, restarts or stops the HTTPS listener to match the saved settings. */
 export async function applyRemote(forceNewCert = false): Promise<void> {
   if (remote.app) {
@@ -176,7 +206,7 @@ export async function applyRemote(forceNewCert = false): Promise<void> {
   const a = accessState();
   if (!a.remoteEnabled || !a.passwordSet) return;
   try {
-    const tls = await ensureCertificate(await certificateIps(), forceNewCert);
+    const tls = currentTls() ?? (await ensureCertificate(await certificateIps(), forceNewCert));
     remote.fingerprint = tls.fingerprint;
     const app = await buildApp('remote', tls);
     await app.listen({ host: '0.0.0.0', port: a.remotePort });
@@ -393,7 +423,22 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
     error: remote.error,
     fingerprint: remote.fingerprint,
     publicIp: await publicIp(),
+    domain: domainState(),
   }));
+
+  app.post('/api/access/domain', async (req) => {
+    await setDomain((req.body ?? {}) as { domain?: unknown; email?: unknown; staging?: unknown }, await publicIp());
+    // Switch the running listener over (or back to the self-made certificate).
+    if (domainCertificate()) {
+      if (remote.app) swapCertificate();
+      else await applyRemote();
+    } else if (kind === 'remote') {
+      setTimeout(() => void applyRemote(), 300);
+    } else {
+      await applyRemote();
+    }
+    return domainState();
+  });
 
   app.post('/api/access/remote', async (req) => {
     const body = (req.body ?? {}) as { enabled?: unknown; port?: unknown };
@@ -667,9 +712,12 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
       share: {
         enabled: token !== null,
         remoteOn: a.remoteEnabled && remote.app !== null,
+        // With a real certificate the link uses the domain and needs no pinning.
         link:
           token && a.remoteEnabled && remote.fingerprint
-            ? `https://${ip ?? '<server-ip>'}:${a.remotePort}/api/banfeed?token=${token}#fp=${remote.fingerprint}`
+            ? currentTls()
+              ? `https://${domainState().domain}:${a.remotePort}/api/banfeed?token=${token}`
+              : `https://${ip ?? '<server-ip>'}:${a.remotePort}/api/banfeed?token=${token}#fp=${remote.fingerprint}`
             : null,
         bansShared: listBans().length,
       },

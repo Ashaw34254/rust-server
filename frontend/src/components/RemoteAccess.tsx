@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
-import type { AccessInfo } from '../types';
+import type { AccessInfo, DomainState } from '../types';
 import { Button, CopyText, ErrorBox, Field, Notice, TextInput, useAction } from '../ui';
 
 function PasswordForm({ mode, onDone }: { mode: 'create' | 'change'; onDone: () => void }) {
@@ -88,7 +88,8 @@ export function RemoteAccessPanel({ onAuthChange }: { onAuthChange: () => void }
     );
   }
 
-  const url = `https://${info.publicIp ?? '<server-ip>'}:${info.remotePort}`;
+  const d = info.domain;
+  const url = `https://${d.active && d.domain ? d.domain : (info.publicIp ?? '<server-ip>')}:${info.remotePort}`;
   const toggle = (enabled: boolean) => run(() => api.setRemote(enabled, port)).then(load);
 
   return (
@@ -143,19 +144,28 @@ export function RemoteAccessPanel({ onAuthChange }: { onAuthChange: () => void }
               <span className="text-neutral-400">Open this from your own computer:</span>
               <CopyText text={url} />
             </div>
-            <Notice tone="info">
-              The first time, your browser will say the connection is "not private". That's because RustDeck made its own
-              certificate instead of buying one. The connection is still encrypted. Click <b>Advanced → Continue</b>. To be
-              sure it's really your server, the certificate fingerprint should be:
-              <div className="mt-2 break-all font-mono text-xs text-neutral-400">{info.fingerprint}</div>
-            </Notice>
+            {d.active ? (
+              <Notice tone="ok">
+                Using a {d.issuer ?? "Let's Encrypt"} certificate for <b>{d.domain}</b>. Browsers trust it, so there's no warning.
+              </Notice>
+            ) : (
+              <Notice tone="info">
+                The first time, your browser will say the connection is "not private". That's because RustDeck made its own
+                certificate instead of buying one. The connection is still encrypted. Click <b>Advanced → Continue</b>. To be
+                sure it's really your server, the certificate fingerprint should be:
+                <div className="mt-2 break-all font-mono text-xs text-neutral-400">{info.fingerprint}</div>
+              </Notice>
+            )}
             <p className="text-xs text-neutral-500">
               Port {info.remotePort} (TCP) also has to be open in Windows Firewall and in your VPS provider's firewall. The
               Network step handles Windows Firewall for you.
             </p>
-            <Button disabled={busy} onClick={() => void run(() => api.newCertificate()).then(load)}>
-              Make a new certificate
-            </Button>
+            {!d.active && (
+              <Button disabled={busy} onClick={() => void run(() => api.newCertificate()).then(load)}>
+                Make a new certificate
+              </Button>
+            )}
+            <DomainForm d={d} publicIp={info.publicIp} onDone={load} />
           </div>
         )}
         <ErrorBox message={error ?? info.error} />
@@ -183,6 +193,95 @@ export function RemoteAccessPanel({ onAuthChange }: { onAuthChange: () => void }
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** Let's Encrypt for the owner's own domain, so browsers trust the dashboard. */
+function DomainForm({ d, publicIp, onDone }: { d: DomainState; publicIp: string | null; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [domain, setDomain] = useState(d.domain ?? '');
+  const [email, setEmail] = useState(d.email ?? '');
+  const [staging, setStaging] = useState(d.staging);
+  const { busy, error, run } = useAction();
+  const when = (ts: number) => new Date(ts).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+
+  if (d.domain && !open) {
+    return (
+      <div className="space-y-2 rounded-lg border border-neutral-800 p-3">
+        <div className="font-medium">Your domain: {d.domain}</div>
+        <p className="text-neutral-400">
+          {d.active && d.expires
+            ? `Certificate valid until ${when(d.expires)}. RustDeck renews it about 30 days before then.`
+            : 'No working certificate yet.'}
+        </p>
+        {d.lastError && <Notice tone="bad">Last attempt failed: {d.lastError}</Notice>}
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={busy} onClick={() => void run(() => api.setDomain({ domain: d.domain!, email: d.email ?? '', staging: d.staging })).then(onDone)}>
+            {busy ? 'Asking Let’s Encrypt…' : d.active ? 'Renew now' : 'Try again'}
+          </Button>
+          <Button disabled={busy} onClick={() => setOpen(true)}>
+            Change
+          </Button>
+          <Button variant="danger" disabled={busy} onClick={() => confirm('Stop using your domain and go back to the self-made certificate?') && void run(() => api.setDomain({ domain: '' })).then(onDone)}>
+            Stop using it
+          </Button>
+        </div>
+        <ErrorBox message={error} />
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <Button onClick={() => setOpen(true)} title="Get a free Let's Encrypt certificate so there's no browser warning">
+        Use my own domain (no browser warning)
+      </Button>
+    );
+  }
+  return (
+    <div className="space-y-3 rounded-lg border border-neutral-800 p-3">
+      <div className="font-medium">Use your own domain</div>
+      <ol className="list-decimal space-y-1 pl-5 text-neutral-400">
+        <li>
+          At your domain's DNS provider, add an <b>A record</b> (e.g. <code>dash.yourdomain.com</code>) pointing to{' '}
+          <b>{publicIp ?? 'this server’s public IP'}</b>.
+        </li>
+        <li>
+          Open <b>TCP 80</b> in your VPS provider's firewall (Windows Firewall is handled in Network). Let's Encrypt checks the domain
+          through it, now and at every renewal.
+        </li>
+        <li>Fill this in. RustDeck gets a free certificate from Let's Encrypt and renews it by itself.</li>
+      </ol>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Domain">
+          <TextInput value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="dash.example.com" autoCapitalize="none" />
+        </Field>
+        <Field label="Email (optional)" hint="Let's Encrypt only emails about problems with the certificate.">
+          <TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+      </div>
+      <label className="flex items-center gap-3 text-neutral-400">
+        <input type="checkbox" checked={staging} onChange={(e) => setStaging(e.target.checked)} />
+        Test mode (Let's Encrypt staging: browsers still warn, but you can retry as often as you like)
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="primary"
+          disabled={busy || !domain.trim()}
+          onClick={() =>
+            void run(() => api.setDomain({ domain: domain.trim(), email: email.trim(), staging })).then((ok) => {
+              if (ok) setOpen(false);
+              onDone();
+            })
+          }
+        >
+          {busy ? 'Asking Let’s Encrypt…' : 'Get certificate'}
+        </Button>
+        <Button disabled={busy} onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+      <ErrorBox message={error} />
     </div>
   );
 }
