@@ -343,12 +343,43 @@ export interface BanListsInfo {
 export interface IntegrationsInfo {
   githubToken: string | null;
   steamApiKey: string | null;
+  rustmapsApiKey: string | null;
   discordWebhook: string | null;
+  discordBotToken: string | null;
+  discordGuildId: string | null;
+  discordChatChannelId: string | null;
+  discordStaffRoleId: string | null;
+  discordStatusChannelId: string | null;
   publicWebhook: string | null;
   announceWipes: boolean;
   alerts: Record<string, boolean>;
   alertLabels: Record<string, string>;
   screening: { gameBanDays: number; newAccountDays: number; flagVac: boolean; flagPrivateProfile: boolean };
+}
+
+export interface RustMapPreview {
+  id: string | null;
+  seed: number;
+  size: number;
+  url: string | null;
+  imageUrl: string;
+  rawImageUrl: string | null;
+  totalMonuments: number | null;
+  landPercentageOfMap: number | null;
+  isStaging: boolean;
+}
+
+export interface MapViewerInfo {
+  configured: boolean;
+  customMap: boolean;
+  map: RustMapPreview | null;
+  error: string | null;
+}
+
+export interface DiscordBotStatus {
+  configured: boolean;
+  connected: boolean;
+  lastError: string | null;
 }
 
 export interface AuditEntry {

@@ -5,6 +5,7 @@ import { MyAccountPanel, RoleBadge } from './components/Team';
 import { BackupsPage } from './pages/Backups';
 import { ConsolePage } from './pages/Console';
 import { LoginPage } from './pages/Login';
+import { MapPage } from './pages/Map';
 import { OverviewPage } from './pages/Overview';
 import { PlayersPage } from './pages/Players';
 import { ConfigPage } from './pages/Config';
@@ -21,6 +22,7 @@ import { useLive } from './useLive';
 /** Tabs and the lowest role that sees each. Moderators get "Account" instead of Settings. */
 const TABS: { id: string; min: UserRole }[] = [
   { id: 'Overview', min: 'moderator' },
+  { id: 'Map', min: 'moderator' },
   { id: 'Players', min: 'moderator' },
   { id: 'Security', min: 'moderator' },
   { id: 'Console', min: 'moderator' },
@@ -133,6 +135,8 @@ function Dashboard({ auth, onAuthChange }: { auth: AuthState; onAuthChange: () =
       <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-6">
         {current === 'Overview' ? (
           <OverviewPage status={status} logs={logs} stats={stats} history={history} onOpenConsole={() => go('Console')} />
+        ) : current === 'Map' ? (
+          <MapPage canConfigure={role === 'owner'} onConfigure={() => go('Security')} />
         ) : current === 'Players' ? (
           profileId ? (
             <PlayerProfileView steamId={profileId} role={role} onBack={() => setProfileId(null)} />

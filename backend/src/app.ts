@@ -60,6 +60,7 @@ import {
   updateSource,
 } from './banlists.js';
 import { integrations, integrationsView, updateIntegrations } from './integrations.js';
+import { configureDiscordBot, discordBotStatus } from './discordBot.js';
 import { allScreenings, recomputeFlags, screen, screeningFor, validateSteamKey } from './screening.js';
 import {
   checkPluginUpdates,
@@ -90,6 +91,7 @@ import {
   userDetail,
 } from './perms.js';
 import { metricsFor, recentOps, sessionsFor, uniquePlayersPerDay, type Range } from './history.js';
+import { currentMapPreview } from './mapViewer.js';
 import { listDrives, MIN_FREE_GB, prepareHome } from './setup.js';
 import { stats } from './stats.js';
 import { lanAddresses, systemInfo } from './system.js';
@@ -209,6 +211,7 @@ function requiredRole(method: string, url: string): Role {
     url.startsWith('/api/access') ||
     url.startsWith('/api/setup/') ||
     url.startsWith('/api/integrations') ||
+    url.startsWith('/api/discord-bot') ||
     url.startsWith('/api/update') ||
     url === '/api/network/firewall' ||
     url === '/api/network/boot'
@@ -483,6 +486,7 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
 
   // ----- server -----
   app.get('/api/status', async () => getStatus());
+  app.get('/api/map', async () => currentMapPreview());
   // For the installer and monitoring: is RustDeck up? (no details, no login)
   app.get('/api/health', async () => ({ ok: true, version }));
   app.get('/api/system', async () => systemInfo(isServerInstalled()));
@@ -693,12 +697,21 @@ export async function buildApp(kind: Kind, tls?: Tls): Promise<FastifyInstance> 
   // ----- integrations (Steam key, Discord) -----
   app.get('/api/integrations', async () => integrationsView());
   app.put('/api/integrations', async (req) => {
-    const body = (req.body ?? {}) as { steamApiKey?: unknown; discordWebhook?: unknown; alerts?: unknown; screening?: unknown };
+    const body = (req.body ?? {}) as Parameters<typeof updateIntegrations>[0];
     if (typeof body.steamApiKey === 'string' && body.steamApiKey.trim()) await validateSteamKey(body.steamApiKey.trim());
+    const botSettingsChanged = [
+      body.discordBotToken,
+      body.discordGuildId,
+      body.discordChatChannelId,
+      body.discordStaffRoleId,
+      body.discordStatusChannelId,
+    ].some((value) => value !== undefined);
     updateIntegrations(body);
+    if (botSettingsChanged) await configureDiscordBot();
     recomputeFlags();
     return integrationsView();
   });
+  app.get('/api/discord-bot/status', async () => discordBotStatus());
   app.post('/api/integrations/test-discord', async (req) => {
     await sendTest((req.body as { which?: unknown })?.which === 'public' ? 'public' : 'staff').catch((err) => {
       throw new HttpError(400, errorMessage(err));

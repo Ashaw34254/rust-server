@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { openProfile } from '../components/PlayerProfile';
-import type { BanListsInfo, BanSource, FlaggedPlayer, IntegrationsInfo, UserRole } from '../types';
+import type { BanListsInfo, BanSource, DiscordBotStatus, FlaggedPlayer, IntegrationsInfo, UserRole } from '../types';
 import { ROLE_RANK } from '../types';
 import { Badge, Button, Card, CopyText, ErrorBox, Field, Modal, Notice, TextInput, inputClass, useAction } from '../ui';
 
@@ -317,16 +317,39 @@ function BanListsCard() {
 
 function IntegrationsCards({ info, reload }: { info: IntegrationsInfo; reload: () => void }) {
   const [key, setKey] = useState('');
+  const [rustmapsKey, setRustmapsKey] = useState('');
   const [hook, setHook] = useState('');
   const [pubHook, setPubHook] = useState('');
+  const [botToken, setBotToken] = useState('');
+  const [guildId, setGuildId] = useState(info.discordGuildId ?? '');
+  const [chatChannelId, setChatChannelId] = useState(info.discordChatChannelId ?? '');
+  const [staffRoleId, setStaffRoleId] = useState(info.discordStaffRoleId ?? '');
+  const [statusChannelId, setStatusChannelId] = useState(info.discordStatusChannelId ?? '');
+  const [botStatus, setBotStatus] = useState<DiscordBotStatus | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   const save = (patch: Record<string, unknown>, done?: string) =>
     run(async () => {
       await api.saveIntegrations(patch);
       if (done) setMsg(done);
-    }).then(reload);
+    }).then((ok) => {
+      if (ok) reload();
+      return ok;
+    });
   const s = info.screening;
+
+  useEffect(() => {
+    setGuildId(info.discordGuildId ?? '');
+    setChatChannelId(info.discordChatChannelId ?? '');
+    setStaffRoleId(info.discordStaffRoleId ?? '');
+    setStatusChannelId(info.discordStatusChannelId ?? '');
+  }, [info.discordGuildId, info.discordChatChannelId, info.discordStaffRoleId, info.discordStatusChannelId]);
+  useEffect(() => {
+    const load = () => api.discordBotStatus().then(setBotStatus).catch((err: Error) => setBotStatus({ configured: false, connected: false, lastError: err.message }));
+    load();
+    const timer = window.setInterval(load, 10_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   return (
     <>
@@ -376,6 +399,40 @@ function IntegrationsCards({ info, reload }: { info: IntegrationsInfo; reload: (
         </div>
       </Card>
 
+      <Card title="RustMaps map viewer">
+        <div className="space-y-4 text-sm">
+          <p className="text-neutral-400">
+            Get an API key from{' '}
+            <a className="text-sky-300 underline" href="https://rustmaps.com/dashboard" target="_blank" rel="noreferrer">
+              your RustMaps dashboard
+            </a>
+            . RustDeck uses the existing map lookup only; it does not request map generation.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <TextInput
+              type="password"
+              value={rustmapsKey}
+              onChange={(e) => setRustmapsKey(e.target.value)}
+              placeholder={info.rustmapsApiKey ? `Saved (${info.rustmapsApiKey})` : 'RustMaps API key'}
+              className="max-w-xl font-mono"
+              autoComplete="new-password"
+            />
+            <Button
+              variant="primary"
+              disabled={busy || !rustmapsKey.trim()}
+              onClick={() => void save({ rustmapsApiKey: rustmapsKey.trim() }, 'RustMaps API key saved.').then(() => setRustmapsKey(''))}
+            >
+              Save key
+            </Button>
+            {info.rustmapsApiKey && (
+              <Button disabled={busy} onClick={() => void save({ rustmapsApiKey: '' }, 'RustMaps API key removed.')}>
+                Remove
+              </Button>
+            )}
+          </div>
+        </div>
+      </Card>
+
       <Card title="Discord alerts">
         <div className="space-y-4 text-sm">
           <p className="text-neutral-400">
@@ -412,6 +469,76 @@ function IntegrationsCards({ info, reload }: { info: IntegrationsInfo; reload: (
               </label>
             ))}
           </fieldset>
+        </div>
+      </Card>
+
+      <Card title="Discord server bot">
+        <div className="space-y-4 text-sm">
+          <p className="text-neutral-400">
+            Connect a Discord bot for a two-way global chat bridge, a live status message, and the <code>/status</code>, <code>/kick</code>,
+            <code> /ban</code> and <code>/restart</code> slash commands. Commands that change the server require the staff role below.
+          </p>
+          <p className="text-neutral-400">
+            Create an application and bot in the Discord Developer Portal. Invite it to your server with the <code>bot</code> and{' '}
+            <code>applications.commands</code> scopes and permissions to view channels, send messages, embed links and read message history.
+            Enable Message Content Intent for the chat bridge. Turn on Developer Mode in Discord to copy server, channel and role IDs.
+          </p>
+          <Field label="Bot token" hint="Stored on this server and never shown again. Leave blank to keep the saved token.">
+            <TextInput
+              type="password"
+              value={botToken}
+              onChange={(e) => setBotToken(e.target.value)}
+              placeholder={info.discordBotToken ? `Saved (${info.discordBotToken})` : 'Discord bot token'}
+              className="max-w-xl font-mono"
+              autoComplete="new-password"
+            />
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Discord server ID">
+              <TextInput value={guildId} onChange={(e) => setGuildId(e.target.value)} placeholder="Server ID" />
+            </Field>
+            <Field label="Staff role ID" hint="Required to use /kick, /ban and /restart.">
+              <TextInput value={staffRoleId} onChange={(e) => setStaffRoleId(e.target.value)} placeholder="Staff role ID" />
+            </Field>
+            <Field label="Global chat channel ID" hint="Optional. Team chat is never forwarded.">
+              <TextInput value={chatChannelId} onChange={(e) => setChatChannelId(e.target.value)} placeholder="Channel ID" />
+            </Field>
+            <Field label="Live status channel ID" hint="Optional. RustDeck updates its status post about once a minute.">
+              <TextInput value={statusChannelId} onChange={(e) => setStatusChannelId(e.target.value)} placeholder="Channel ID" />
+            </Field>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              disabled={busy || (!botToken.trim() && !info.discordBotToken)}
+              onClick={() =>
+                void save(
+                  {
+                    discordBotToken: botToken.trim() || undefined,
+                    discordGuildId: guildId,
+                    discordStaffRoleId: staffRoleId,
+                    discordChatChannelId: chatChannelId,
+                    discordStatusChannelId: statusChannelId,
+                  },
+                  'Discord bot settings saved.',
+                ).then((ok) => {
+                  if (ok) {
+                    setBotToken('');
+                    void api.discordBotStatus().then(setBotStatus);
+                  }
+                })
+              }
+            >
+              Save bot settings
+            </Button>
+            {info.discordBotToken && (
+              <Button disabled={busy} onClick={() => void save({ discordBotToken: '' }, 'Discord bot disconnected.')}>
+                Remove bot token
+              </Button>
+            )}
+            {botStatus?.connected ? <Badge tone="ok">Bot connected</Badge> : botStatus?.configured ? <Badge tone="warn">Bot disconnected</Badge> : <Badge tone="info">Not configured</Badge>}
+          </div>
+          {botStatus?.lastError && <Notice tone="warn">{botStatus.lastError}</Notice>}
         </div>
       </Card>
 

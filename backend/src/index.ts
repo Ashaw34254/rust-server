@@ -14,6 +14,7 @@ import { server } from './serverManager.js';
 import { getSettings, loadSettings } from './settings.js';
 import { addChat, closeAllSessions, compact, trackSessions } from './history.js';
 import { stats } from './stats.js';
+import { configureDiscordBot } from './discordBot.js';
 
 writeLogFile(`RustDeck ${version} starting (pid ${process.pid}, node ${process.version})`);
 
@@ -52,6 +53,7 @@ try {
 }
 
 setOnlineProvider(() => stats.players.map((p) => p.steamId));
+void configureDiscordBot().catch((err) => log('rustdeck', `Could not configure Discord bot: ${errorMessage(err)}`));
 
 // Long-term history (SQLite in the data folder): player sessions, and tidy old data at startup.
 stats.on('players', (players: { steamId: string; name: string }[]) => trackSessions(players));

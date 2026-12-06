@@ -6,6 +6,7 @@ import type {
   BanListsInfo,
   BanSource,
   ConvarInfo,
+  DiscordBotStatus,
   UpdateInfo,
   FlaggedPlayer,
   HistoryPoint,
@@ -15,6 +16,7 @@ import type {
   PermUser,
   PlayerProfile,
   IntegrationsInfo,
+  MapViewerInfo,
   TeamUser,
   UserRole,
   Task,
@@ -56,6 +58,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 
 export const api = {
   status: () => call<Status>('GET', '/api/status'),
+  mapPreview: () => call<MapViewerInfo>('GET', '/api/map'),
   system: () => call<SystemInfo>('GET', '/api/system'),
   settings: () => call<Settings>('GET', '/api/settings'),
   saveSettings: (s: Partial<Settings>) =>
@@ -81,6 +84,7 @@ export const api = {
 
   integrations: () => call<IntegrationsInfo>('GET', '/api/integrations'),
   saveIntegrations: (patch: Record<string, unknown>) => call<IntegrationsInfo>('PUT', '/api/integrations', patch),
+  discordBotStatus: () => call<DiscordBotStatus>('GET', '/api/discord-bot/status'),
   testDiscord: (which: 'staff' | 'public' = 'staff') => call('POST', '/api/integrations/test-discord', { which }),
   flagged: () => call<FlaggedPlayer[]>('GET', '/api/security/flagged'),
   checkPlayer: (steamId: string) => call<FlaggedPlayer>('POST', '/api/players/check', { steamId }),

@@ -41,13 +41,14 @@ are kept, and a running Rust server keeps running. **Uninstalling:** run
 ## Dashboard tabs
 
 - **Overview**: start/stop/restart, live stats, 24-hour charts, who's online
+- **Map**: view the current procedural map without joining the Rust server. Configure a RustMaps API key under Security; custom map URLs are identified rather than shown as a mismatched seed preview.
 - **Players**: kick, ban (permanent or timed), unban, owners/moderators, and a searchable history of everyone who has joined.
   Bans and admins can be managed even while the server is off.
 - **Console**: live server log, chat, and a command box
 - **Security**:
   - Flagged players: Steam game/VAC bans and account age, ban-list hits, AntiHack violations, with combat log review
   - Shared ban lists through Rust's official centralized-ban check: your other RustDeck servers via a private pinned link, Server Armour or any Rust-format URL, JSON list URLs, and bans.cfg/CSV/JSON imports
-  - Steam Web API key and Discord alerts
+  - Steam Web API key, RustMaps map-viewer key, Discord alerts, and an optional Discord server bot for global chat, staff slash commands, and a live status message
 - **Schedule / Backups**: restarts, wipes (including automatic force-wipe day), update checks, backups and restores
 - **Plugins**: switch between Vanilla, Oxide and Carbon; upload `.cs` plugins or install them from uMod
   (checksum-verified); enable/disable, reload, edit configs, check for updates
@@ -66,6 +67,8 @@ are kept, and a running Rust server keeps running. **Uninstalling:** run
 - Ban-list share links carry the sharing server's certificate fingerprint. The token is only sent after that fingerprint checks out.
 - RCON only listens on 127.0.0.1 and is never exposed.
 - Machine-wide config (login hash, certificate, data folder choice) lives in `C:\ProgramData\RustDeck`.
+- The optional Discord bot is configured by the owner under **Security → Discord server bot**. Its token is stored in the machine-wide integrations file and is never returned to the dashboard. Set the guild, chat/status channels and staff role IDs there; enable Discord's Message Content Intent for chat relay. `/kick`, `/ban` and `/restart` require the configured staff role; `/status` is available in the configured guild.
+The **Map** tab uses the owner's RustMaps API key to look up the current seed and size. RustDeck caches successful lookups briefly and does not request map generation. A configured custom map URL cannot be previewed by that seed-based lookup.
 
 ## Development
 

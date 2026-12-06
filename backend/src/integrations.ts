@@ -4,7 +4,7 @@ import { HttpError } from './errors.js';
 import { configDir } from './paths.js';
 
 /**
- * Secrets for outside services (Steam Web API key, Discord webhook) and alert preferences.
+ * Secrets for outside services (Steam, RustMaps, Discord) and alert preferences.
  * Machine-wide in configDir, owner-only through the API, and never sent back to the browser
  * in full (only a masked hint).
  */
@@ -24,7 +24,13 @@ interface Integrations {
   /** Read-only GitHub token, only needed when RustDeck updates from a private repository. */
   githubToken: string | null;
   steamApiKey: string | null;
+  rustmapsApiKey: string | null;
   discordWebhook: string | null;
+  discordBotToken: string | null;
+  discordGuildId: string | null;
+  discordChatChannelId: string | null;
+  discordStaffRoleId: string | null;
+  discordStatusChannelId: string | null;
   /** A second webhook for a PUBLIC channel (wipe announcements for players). */
   publicWebhook: string | null;
   /** Announce scheduled wipes there: 24 h before, 1 h before, and when live. */
@@ -45,7 +51,13 @@ const file = () => path.join(configDir, 'integrations.json');
 const defaults = (): Integrations => ({
   githubToken: null,
   steamApiKey: null,
+  rustmapsApiKey: null,
   discordWebhook: null,
+  discordBotToken: null,
+  discordGuildId: null,
+  discordChatChannelId: null,
+  discordStaffRoleId: null,
+  discordStatusChannelId: null,
   publicWebhook: null,
   announceWipes: true,
   alerts: { suspicious: true, antihack: true, bans: true, crash: true, online: false, maintenance: true, performance: true, backupFailed: true },
@@ -80,7 +92,13 @@ export function integrationsView() {
   return {
     githubToken: mask(i.githubToken),
     steamApiKey: mask(i.steamApiKey),
+    rustmapsApiKey: mask(i.rustmapsApiKey),
     discordWebhook: i.discordWebhook ? i.discordWebhook.replace(/\/[^/]+$/, '/••••') : null,
+    discordBotToken: mask(i.discordBotToken),
+    discordGuildId: i.discordGuildId,
+    discordChatChannelId: i.discordChatChannelId,
+    discordStaffRoleId: i.discordStaffRoleId,
+    discordStatusChannelId: i.discordStatusChannelId,
     publicWebhook: i.publicWebhook ? i.publicWebhook.replace(/\/[^/]+$/, '/••••') : null,
     announceWipes: i.announceWipes,
     alerts: i.alerts,
@@ -98,13 +116,39 @@ const WEBHOOK_RE = { test: (s: string) => DISCORD_WEBHOOK_RE.test(s) || (process
 export function updateIntegrations(patch: {
   githubToken?: unknown;
   steamApiKey?: unknown;
+  rustmapsApiKey?: unknown;
   discordWebhook?: unknown;
+  discordBotToken?: unknown;
+  discordGuildId?: unknown;
+  discordChatChannelId?: unknown;
+  discordStaffRoleId?: unknown;
+  discordStatusChannelId?: unknown;
   publicWebhook?: unknown;
   announceWipes?: unknown;
   alerts?: unknown;
   screening?: unknown;
 }): void {
   const i = integrations();
+  const rustmapsApiKey = patch.rustmapsApiKey === undefined ? undefined : String(patch.rustmapsApiKey).trim();
+  if (rustmapsApiKey && (rustmapsApiKey.length < 8 || rustmapsApiKey.length > 256 || /\s/.test(rustmapsApiKey))) {
+    throw new HttpError(400, 'That does not look like a RustMaps API key.');
+  }
+  const botToken =
+    patch.discordBotToken === undefined
+      ? undefined
+      : String(patch.discordBotToken).trim();
+  if (botToken && (botToken.length < 20 || botToken.length > 256 || /\s/.test(botToken))) {
+    throw new HttpError(400, 'That does not look like a Discord bot token.');
+  }
+  const snowflake = (value: unknown, label: string): string | null => {
+    const id = String(value ?? '').trim();
+    if (id && !/^\d{17,20}$/.test(id)) throw new HttpError(400, `${label} must be a Discord ID (17-20 digits).`);
+    return id || null;
+  };
+  const guildId = patch.discordGuildId === undefined ? undefined : snowflake(patch.discordGuildId, 'Discord server ID');
+  const chatChannelId = patch.discordChatChannelId === undefined ? undefined : snowflake(patch.discordChatChannelId, 'Discord chat channel ID');
+  const staffRoleId = patch.discordStaffRoleId === undefined ? undefined : snowflake(patch.discordStaffRoleId, 'Discord staff role ID');
+  const statusChannelId = patch.discordStatusChannelId === undefined ? undefined : snowflake(patch.discordStatusChannelId, 'Discord status channel ID');
   if (patch.githubToken !== undefined) {
     const t = String(patch.githubToken).trim();
     if (t && !/^(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})$/.test(t)) throw new HttpError(400, 'That does not look like a GitHub token (ghp_… or github_pat_…).');
@@ -115,11 +159,17 @@ export function updateIntegrations(patch: {
     if (key && !/^[0-9A-Fa-f]{32}$/.test(key)) throw new HttpError(400, 'A Steam Web API key is 32 letters/numbers (0-9, A-F).');
     i.steamApiKey = key || null;
   }
+  if (rustmapsApiKey !== undefined) i.rustmapsApiKey = rustmapsApiKey || null;
   if (patch.discordWebhook !== undefined) {
     const url = String(patch.discordWebhook).trim();
     if (url && !WEBHOOK_RE.test(url)) throw new HttpError(400, 'That is not a Discord webhook URL (https://discord.com/api/webhooks/…).');
     i.discordWebhook = url || null;
   }
+  if (botToken !== undefined) i.discordBotToken = botToken || null;
+  if (guildId !== undefined) i.discordGuildId = guildId;
+  if (chatChannelId !== undefined) i.discordChatChannelId = chatChannelId;
+  if (staffRoleId !== undefined) i.discordStaffRoleId = staffRoleId;
+  if (statusChannelId !== undefined) i.discordStatusChannelId = statusChannelId;
   if (patch.publicWebhook !== undefined) {
     const url = String(patch.publicWebhook).trim();
     if (url && !WEBHOOK_RE.test(url)) throw new HttpError(400, 'That is not a Discord webhook URL (https://discord.com/api/webhooks/…).');
