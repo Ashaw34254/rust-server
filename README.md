@@ -1,104 +1,124 @@
 # RustDeck
 
-An easy dashboard for installing and running a Rust dedicated server, built for a **Windows Server VPS**
-(and it also works on a home Windows PC). See [PLAN.md](PLAN.md) for the roadmap.
+RustDeck is a self-hosted dashboard for installing and managing a Rust dedicated server on Windows. The Windows release bundles Node.js and the RustDeck dashboard; the setup wizard downloads SteamCMD and Rust. This guide covers installation, first-run setup, updates, and development.
 
-## Put it on a Windows Server VPS
+[Download RustDeck v1.0.2 for Windows](https://github.com/Ashaw34254/rust-server/releases/download/v1.0.2/RustDeck-1.0.2-win-x64.zip) · [Latest release](https://github.com/Ashaw34254/rust-server/releases/latest) · [Browse all releases](https://github.com/Ashaw34254/rust-server/releases) · [Report an issue](https://github.com/Ashaw34254/rust-server/issues)
 
-1. Build the release on your PC with `npm run package`. This makes `release/RustDeck-<version>-win-x64.zip` (about 41 MB, Node.js included).
-2. Copy the zip to the VPS over **Remote Desktop** and unzip it.
-3. Open **PowerShell as Administrator** in the unzipped `RustDeck` folder and run:
+## Install RustDeck on Windows
+
+You need a Windows Server VPS or Windows PC, administrator access, and at least 20 GB of free disk space for the server installation. The setup wizard checks available drives and shows the network ports to open.
+
+1. Download the `RustDeck-*-win-x64.zip` asset from the [latest release](https://github.com/Ashaw34254/rust-server/releases/latest).
+2. Extract the entire ZIP into a folder on your Windows machine.
+3. Open PowerShell as Administrator in the extracted `RustDeck` folder and run:
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\install.ps1
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
    ```
 
-   This installs to `C:\Program Files\RustDeck`, starts RustDeck now and at every boot (restarting it if it
-   ever stops), adds a desktop shortcut, and opens **http://localhost:8080**.
-4. The setup wizard walks you through:
-   1. **Location**: picks a drive with enough space (20 GB or more)
-   2. **Download**: SteamCMD and the Rust server
-   3. **Server**: name, size, map, PvP/PvE
-   4. **Mods**: vanilla, Oxide or Carbon (installed for you, and reinstalled after every Rust update)
-   5. **Network**: one click to open the Windows Firewall, plus which ports to open in your VPS provider's firewall
-   6. **Remote access**: create your owner account and turn on the HTTPS dashboard
-   7. **Launch**: start the server and turn on auto-start
-5. From then on, manage everything from your own computer at **https://YOUR-VPS-IP:8443**.
-   The first time, your browser warns about the self-made certificate. Check that the fingerprint matches
-   the one shown in the dashboard, then continue. Add your moderators under **Settings → Team**.
+4. Open the dashboard at `http://localhost:8080` if the installer does not open it.
+5. Follow the setup wizard to choose a data drive, install SteamCMD and Rust, configure the server and mods, and create the owner account.
+6. To manage RustDeck from another computer, enable remote access in the wizard. Then open `https://<server-ip>:8443` and sign in.
 
-**Upgrading:** unzip the new release and run `install.ps1` again. Settings, accounts, server files and backups
-are kept, and a running Rust server keeps running. **Uninstalling:** run
-`C:\Program Files\RustDeck\uninstall.ps1`. Your server files and backups are left in place.
+The installer registers RustDeck to start with Windows and restart if it stops. It creates a desktop shortcut. RustDeck runs the local dashboard on port `8080`; remote access uses HTTPS on port `8443` by default. Keep port `8080` closed to external connections. Open the required ports in both Windows Firewall and your VPS provider's firewall.
 
-| What | Where |
+The remote dashboard uses a self-signed certificate. Your browser will show a certificate warning the first time. Compare the certificate fingerprint with the fingerprint shown in RustDeck before continuing.
+
+### Find your RustDeck files
+
+| Files | Location |
 |---|---|
-| Program | `C:\Program Files\RustDeck` |
-| Accounts, certificate, keys, RustDeck log | `C:\ProgramData\RustDeck` (`rustdeck.log`) |
-| Rust server, saves, backups | the data folder chosen in the wizard |
-| Port | `PORT=` in `C:\Program Files\RustDeck\.env` (or `install.ps1 -Port 8090`) |
+| RustDeck program | `C:\Program Files\RustDeck` |
+| Accounts, certificates, integration keys, and logs | `C:\ProgramData\RustDeck` |
+| Rust server, saves, and backups | The data folder selected in the setup wizard |
 
-## Dashboard tabs
+The installer stores the local dashboard port in `C:\Program Files\RustDeck\.env`. To choose another port during installation, run `install.ps1 -Port 8090`.
 
-- **Overview**: start/stop/restart, live stats, 24-hour charts, who's online
-- **Map**: view the current procedural map without joining the Rust server. Configure a RustMaps API key under Security; custom map URLs are identified rather than shown as a mismatched seed preview.
-- **Players**: kick, ban (permanent or timed), unban, owners/moderators, and a searchable history of everyone who has joined.
-  Bans and admins can be managed even while the server is off.
-- **Console**: live server log, chat, and a command box
-- **Security**:
-  - Flagged players: Steam game/VAC bans and account age, ban-list hits, AntiHack violations, with combat log review
-  - Shared ban lists through Rust's official centralized-ban check: your other RustDeck servers via a private pinned link, Server Armour or any Rust-format URL, JSON list URLs, and bans.cfg/CSV/JSON imports
-  - Steam Web API key, RustMaps map-viewer key, Discord alerts, and an optional Discord server bot for global chat, staff slash commands, and a live status message
-- **Schedule / Backups**: restarts, wipes (including automatic force-wipe day), update checks, backups and restores
-- **Plugins**: switch between Vanilla, Oxide and Carbon; upload `.cs` plugins or install them from uMod
-  (checksum-verified); enable/disable, reload, edit configs, check for updates
-- **Settings**: server options, firewall, login and remote access
+## Manage your Rust server
 
-## Security
+RustDeck organizes server controls into dashboard tabs:
 
-- The dashboard on port 8080 only accepts connections from the VPS itself.
-- Team accounts with roles:
-  - **Owner**: everything
-  - **Admin**: runs the server, but can't manage accounts, remote access or Steam/Discord keys
-  - **Moderator**: watches the server, kicks/bans/unbans and makes announcements; can't use the console, settings or see the RCON password
-- Every change is recorded in the activity log, along with who made it.
-- The remote dashboard is HTTPS-only and needs a sign-in. 5 failed sign-ins lock out an address for 15 minutes.
-- Sessions are signed cookies (HttpOnly, Secure, SameSite=Strict). A password or role change, or "sign out on all devices", ends that user's sessions.
-- Ban-list share links carry the sharing server's certificate fingerprint. The token is only sent after that fingerprint checks out.
-- RCON only listens on 127.0.0.1 and is never exposed.
-- Machine-wide config (login hash, certificate, data folder choice) lives in `C:\ProgramData\RustDeck`.
-- The optional Discord bot is configured by the owner under **Security → Discord server bot**. Its token is stored in the machine-wide integrations file and is never returned to the dashboard. Set the guild, chat/status channels and staff role IDs there; enable Discord's Message Content Intent for chat relay. `/kick`, `/ban` and `/restart` require the configured staff role; `/status` is available in the configured guild.
-The **Map** tab uses the owner's RustMaps API key to look up the current seed and size. RustDeck caches successful lookups briefly and does not request map generation. A configured custom map URL cannot be previewed by that seed-based lookup.
+- **Overview**: Start, stop, and restart the server; view live status, player counts, charts, and recent activity.
+- **Map**: View the current procedural map without joining the game. Add a RustMaps API key under **Security**. RustDeck looks up existing maps and does not request map generation. Custom map URLs cannot use the seed-based preview.
+- **Players**: Review player history, kick or ban players, manage roles, and inspect player profiles.
+- **Console**: Follow live server logs and chat, and send RCON commands.
+- **Security**: Review flagged players, AntiHack events, combat logs, shared ban lists, and integrations.
+- **Schedule**: Schedule restarts, updates, backups, wipes, and server announcements.
+- **Backups**: Create, restore, and review server backups. Wipes verify their backup and attempt rollback if the wipe fails.
+- **Plugins**: Install and manage Oxide or Carbon, and upload or install plugins from uMod.
+- **Settings**: Configure the server, team accounts, remote access, network settings, and RustDeck updates.
 
-## Development
+### Connect optional integrations
+
+The owner configures integrations under **Security**. RustDeck stores keys on the server and only returns masked hints to the dashboard.
+
+- **Steam Web API**: Screen player profiles for public game bans, account age, and Rust hours.
+- **RustMaps**: Display an existing map for the server's seed and size. Create or reset a key from the [RustMaps dashboard](https://rustmaps.com/dashboard).
+- **Discord alerts**: Send configured server alerts and wipe announcements to Discord webhooks.
+- **Discord bot**: Bridge global in-game chat with a Discord channel, post server status, and use `/status`, `/kick`, `/ban`, and `/restart`. Create a bot in the [Discord Developer Portal](https://discord.com/developers/applications), invite it with the `bot` and `applications.commands` scopes, and enable Message Content Intent for chat relay. Set the server, channels, and staff role in **Security**. The configured staff role is required for `/kick`, `/ban`, and `/restart`.
+
+## Update or uninstall RustDeck
+
+RustDeck checks the public GitHub Releases page for updates. To install an update, open **Settings → RustDeck updates**, select **Check now**, then choose the available version. RustDeck verifies the release checksum when GitHub provides one. The dashboard restarts during installation; the Rust server keeps running.
+
+You can also update manually: download and extract the new release ZIP, then run its `install.ps1` as Administrator. The installer keeps your RustDeck settings, accounts, Rust server files, and backups.
+
+To remove the dashboard, run PowerShell as Administrator and execute:
 
 ```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\RustDeck\uninstall.ps1"
+```
+
+Uninstalling removes the dashboard program but leaves Rust server files, saves, and backups in place. It also keeps RustDeck settings under `C:\ProgramData\RustDeck` unless you pass `-RemoveSettings`.
+
+## Security and access
+
+RustDeck uses separate roles for dashboard accounts:
+
+| Role | Access |
+|---|---|
+| **Owner** | All features, including team accounts, remote access, and integration keys |
+| **Admin** | Server operations and configuration, without team, remote-access, or integration-key management |
+| **Moderator** | Server monitoring and player moderation, without console, settings, or RCON password access |
+
+The dashboard binds port `8080` to the local machine. Remote dashboard access requires HTTPS and sign-in. RustDeck records dashboard changes in an activity log, limits repeated failed sign-ins, and keeps RCON on `127.0.0.1`. Never expose the RCON port or password to the internet.
+
+The RustDeck updater reads public releases without a GitHub token. A read-only token is only needed when you build RustDeck from a private fork.
+
+## Troubleshooting
+
+- **The dashboard does not open:** Check `C:\ProgramData\RustDeck\rustdeck.log`. Confirm that the `RustDeck` scheduled task is running.
+- **Remote access fails:** Enable remote access in RustDeck, then check Windows Firewall and the VPS provider firewall for the configured HTTPS port.
+- **The browser warns about the certificate:** Verify the fingerprint shown in RustDeck before accepting the warning.
+- **The updater cannot find a release:** Confirm the VPS can reach GitHub and select **Check now** under **Settings → RustDeck updates**.
+- **The Rust server does not appear online:** Check the server state and recent logs in **Overview** and **Console**.
+
+## Develop RustDeck
+
+You need Node.js and npm to build or run the development version. Clone the repository, install dependencies, and start the dashboard:
+
+```powershell
+git clone https://github.com/Ashaw34254/rust-server.git
+cd rust-server
 npm install
-npm run dev          # API on :8080, dashboard with hot reload on :5173
-npm run build        # production build (npm start runs it)
-npm run package      # release zip in release/
+npm run dev
 ```
-`RUSTDECK_DEV_FAKE_SERVER=1` swaps in [dev/fake-rust-server.mjs](dev/fake-rust-server.mjs), a pretend Rust server
-that speaks WebRCON. Use it to work on the dashboard without the 10 GB download. `RUSTDECK_HOME` and
-`RUSTDECK_CONFIG_DIR` override the data and config folders.
 
-## Project layout
+The API runs on port `8080`; Vite serves the dashboard on port `5173`. To work on the dashboard without downloading the Rust server, set the fake-server option before starting the development server:
 
+```powershell
+$env:RUSTDECK_DEV_FAKE_SERVER = '1'
+npm run dev
 ```
-backend/src/
-  index.ts          startup: local listener, remote listener, auto-start
-  app.ts            routes, auth/CSRF hooks, WebSocket, remote HTTPS listener
-  access.ts         admin password, sessions, lockout, self-signed certificate
-  network.ts        Windows Firewall, port checks, public IP, Steam listing, boot task
-  setup.ts          drive listing and data-folder choice
-  installer.ts      SteamCMD download + Rust install/update job
-  serverManager.ts  start/stop/restart, crash detection, re-attach
-  rconClient.ts     persistent WebRCON connection
-  stats.ts          serverinfo/playerlist polling + 24h history
-  mods.ts           Oxide/Carbon install, switch, update, reinstall after Rust updates
-  plugins.ts        plugin files, configs, uMod search/install with checksum check
-  players.ts        player history, bans (incl. timed), owners/moderators
-frontend/src/
-  pages/            Setup (wizard), Login, Overview, Players, Console, Plugins, Settings
-  components/       Network, RemoteAccess panels
-```
+
+Run the production build with `npm run build`. On Windows, `npm run package` creates a self-contained release ZIP under `release/`. Set `RUSTDECK_HOME` or `RUSTDECK_CONFIG_DIR` to use alternate data and configuration folders during development.
+
+## Project structure
+
+| Path | Purpose |
+|---|---|
+| `backend/src/` | Rust server operations, API routes, integrations, and authentication |
+| `frontend/src/pages/` | Dashboard pages |
+| `frontend/src/components/` | Shared dashboard components |
+| `packaging/` | Windows installer and uninstaller |
+| `scripts/` | Build and release tooling |

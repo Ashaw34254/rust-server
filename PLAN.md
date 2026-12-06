@@ -1,10 +1,61 @@
-# RustDeck: Plan for an Easy Rust Server Setup and Dashboard Tool
+# RustDeck: Product plan and v2 roadmap
 
-**Goal:** One app that takes someone with no server experience from nothing to a running, manageable Rust server, all done through a web dashboard with no command line.
+**Product goal:** Help dedicated-server owners install, operate, secure, and recover game servers through one dashboard.
 
-**Target:** Windows 10/11 first (your machine). Linux support later.
+**Current baseline:** Public RustDeck v1.0.2. The release includes the Discord bot and current-map viewer. Windows remains the supported platform.
 
----
+## RustDeck v2 roadmap
+
+V2 is the transition from a Rust-only dashboard to a multi-game server management product. V2.0 starts the rebrand and game research; the first non-Rust game ships only after its dedicated-server workflow has been evaluated and approved. Rust remains a supported game throughout the transition.
+
+### V2.0 plan: Rebrand and game discovery
+
+1. Choose and approve the new product name, logo, and visual direction before changing public branding.
+2. Inventory branding and install surfaces: dashboard, release ZIP, `RustDeck.cmd`, installer and uninstaller, scheduled task, shortcuts, logs, documentation, package metadata, GitHub repository/release URLs, and updater configuration.
+3. Design and test an upgrade path from RustDeck v1.0.2. Preserve existing installs, accounts, certificates, integration keys, Rust server files, saves, and backups. Keep machine identities and data paths stable for the first rebrand release; any rename requires an explicit, tested migration with rollback.
+4. Build a shortlist of candidate games and evaluate each using the scorecard below. Record evidence and unknowns, then recommend one first game for approval; do not promise support for unevaluated games.
+5. Define a shared server lifecycle contract and a Rust adapter boundary. Keep game-specific install, update, process, configuration, console, player, mod, and wipe behavior inside the appropriate adapter.
+6. Decide from the selected game's requirements whether v2 should support one instance per installation or multiple game/server instances, and whether Windows remains the only supported host.
+
+**V2.0 is ready when:** the new brand is approved and applied to user-facing surfaces; a clean v1.0.2 upgrade and updater path preserve Rust data and access; the Rust adapter passes regression checks; and the candidate comparison supports an explicit first-game decision.
+
+### Game discovery scorecard
+
+Score each candidate against these requirements before selecting the first additional game:
+
+| Area | Questions to answer |
+|---|---|
+| Dedicated server | Does the game have an official or supported dedicated-server build? Can it run headlessly? |
+| Installation and updates | Can RustDeck install and update it unattended? Are update channels and version checks documented? |
+| Operations | Can RustDeck reliably start, stop, monitor, and recover the process? Does it expose a console, status, logs, or control API? |
+| Administration | Can RustDeck manage configuration, players, permissions, backups, and game-specific maintenance safely? |
+| Extensibility | Does the game support plugins or mods, and can RustDeck install them without violating game or mod policies? |
+| Host and resources | Which Windows and Linux versions work? What are the memory, storage, network, and port requirements? |
+| Terms and distribution | Do the game's terms permit the planned server management, installation, and update workflows? Are any redistributable files or third-party services involved? |
+| Demand and upkeep | Is there clear user demand, stable documentation, and a maintainable way to verify updates and behavior? |
+
+Record evidence, unknowns, implementation cost, and operational risks. Reject candidates that require unsupported automation or unsafe file changes.
+
+### Planned v2 releases
+
+| Release | Focus | Main outcome |
+|---|---|---|
+| **v2.0** | Rebrand and foundation | Approve the new identity, preserve RustDeck installs, define the game adapter contract, and select the first additional game |
+| **v2.1** | First additional game | Ship one approved game adapter with tested install, update, lifecycle, configuration, and recovery workflows |
+| **v2.2** | Multi-game operations | Improve shared workflows across Rust and the first additional game; consider another game only after v2.1 proves stable |
+| **v2.3** | Reliability and expansion | Add cross-game backup, diagnosis, and test-server capabilities where the adapters can support them safely |
+
+These are sequencing targets, not date estimates. Validate Rust with RustDedicated and validate each added game against its own dedicated-server build.
+
+### V2 release gates
+
+- Preserve Rust support and existing v1.0.2 installs through the rebrand and every upgrade.
+- Test install, upgrade, updater, and uninstall behavior from the RustDeck identity; retain data and service access, and make any identity migration explicit and reversible.
+- Test install, update, start, stop, crash recovery, configuration, logging, backups, and permissions for each supported game.
+- Show only capabilities implemented and tested by that game's adapter. Label unsupported or unknown behavior clearly.
+- Back up and audit destructive operations. Keep secrets server-side and exclude credentials and machine paths from exports.
+- Pass typecheck, production build, focused failure/recovery tests, and a documented smoke test for every supported game before release.
+- Build the public Windows release, verify its asset, and test the updater from the previous public version.
 
 ## 1. How a Rust server works (research summary)
 
@@ -24,7 +75,9 @@ These are the facts the software has to automate.
 
 ---
 
-## 2. What the user sees
+## 2. Original dashboard concept
+
+This sketch records the early product direction. For the shipped dashboard pages, use the [README](README.md).
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -51,7 +104,7 @@ These are the facts the software has to automate.
 
 ---
 
-## 3. Architecture
+## 3. Current architecture
 
 ```
  Browser (localhost:8080)
@@ -64,25 +117,31 @@ These are the facts the software has to automate.
  │  • process manager       │  ws    └────────────────────────┘
  │  • RCON client           │
  │  • SteamCMD runner       │        ┌────────────────────────┐
- │  • scheduler (cron)      ├───────►│  steamcmd.exe          │
- │  • SQLite (history/logs) │        └────────────────────────┘
+ │  • schedule runner       ├───────►│  steamcmd.exe          │
+ │  • SQLite history        │        └────────────────────────┘
  └──────────────────────────┘
 ```
 
-**Stack (recommended)**
-- **Backend:** Node.js 22 with TypeScript, using **Fastify** (HTTP server), **ws** (WebSockets), **better-sqlite3** (database), **node-cron** (scheduling) and **zod** (config validation).
-- **Frontend:** **React with Vite**, **Tailwind** and **shadcn/ui** for components, and **Recharts** for graphs. The frontend is built once and served by the backend.
-- **Packaging:** **Tauri** or a single exe made with Node SEA or pkg, so the user just double-clicks `RustDeck.exe`. An installer adds a Start-menu shortcut and "Run on startup".
-- **Why this stack:** it is one language for everything, has good WebSocket support, and gives an easy single-exe build.
+**Current implementation**
+- **Backend:** Node.js and TypeScript with Fastify, WebSockets, WebRCON, `node:sqlite`, and Zod validation.
+- **Frontend:** React, TypeScript, Vite, and Tailwind CSS. The production build is served by the backend.
+- **Windows release:** A ZIP bundles Node.js, the backend, and the dashboard. `install.ps1` registers RustDeck as a Windows scheduled task.
+- **Data isolation:** Program files, machine-wide configuration, and Rust server data live in separate locations.
 
-**Folder layout for the user's data**
+**Installed folder layout**
 ```
-C:\RustDeck\
+C:\Program Files\RustDeck\
+  node\node.exe
+  backend\dist\
+  frontend\dist\
+
+C:\ProgramData\RustDeck\
+  accounts, certificates, integration keys, logs
+
+<data folder selected in setup>\
   steamcmd\
-  server\                 ← RustDedicated.exe lives here
-    server\<identity>\    ← saves, cfg\server.cfg, oxide/carbon data
+  server\
   backups\
-  rustdeck.db             ← settings, player history, metrics
 ```
 
 ---
@@ -132,13 +191,14 @@ C:\RustDeck\
 
 ---
 
-## 5. Build phases
+## 5. Original v1 build phases
 
-> **Status (29 Nov 2026): phases 0–7 and 6.5 are built as v1.0.0.** Each phase passed an end-to-end test
-> against the fake dev server. Not yet run against a real RustDedicated on the VPS:
-> - the AntiHack log line format, `server.bansServerEndpoint` and `combatlog` output
-> - the force-wipe-day update detection, and Oxide/Carbon loading
-> - `install.ps1` as Administrator (both scripts were checked for syntax only)
+> **Shipped baseline: RustDeck v1.0.2 (6 Dec 2026).** The original phases 0–7 and 6.5 shipped in v1.0.0. Version 1.0.1 added verified backups and rollback after failed wipes. Version 1.0.2 added the Discord bot and current-map viewer.
+>
+> Fake-server checks cover repeatable workflows, but Rust-specific behavior still needs validation against a real RustDedicated server:
+> - AntiHack log parsing, `server.bansServerEndpoint`, and `combatlog` output
+> - Force-wipe update detection and Oxide/Carbon loading after updates
+> - Discord chat, role checks, and status messages with a configured bot and guild
 
 | Phase | Deliverable | Rough effort |
 |---|---|---|
@@ -171,26 +231,26 @@ C:\RustDeck\
 
 ---
 
-## 5c. v1.5 roadmap
+## 5c. Remaining backlog and v2 status
 
-Ordered by priority. ✅ means done; the other items are planned.
+✅ marks a feature shipped in a public release. Unmarked items remain planned or need real-server validation.
 
-**Tier 1: harden v1.0**
+**Tier 1: reliability and validation**
 
 | # | Item | Notes |
 |---|---|---|
-| 1 | **Verify on real RustDedicated** | AntiHack lines, `server.bansServerEndpoint`, `combatlog`, force-wipe build detection, Oxide/Carbon loading. Fix the code wherever the fake server got something wrong. Needs the VPS. |
+| 1 | **Verify on real RustDedicated** | Validate AntiHack lines, `server.bansServerEndpoint`, `combatlog`, force-wipe build detection, and Oxide/Carbon loading. Fix mismatches found between the fake server and Rust. |
 | 2 | ✅ **History that survives restarts** | SQLite through Node's built-in `node:sqlite` (no extra native dependency). Server metrics kept 30 days (30-second samples, thinned to 5-minute averages after 24 hours), operation/task history, player sessions. Charts get 24h / 7d / 30d ranges. |
-| 3 | ✅ **Self-update** | "RustDeck x.y is available → Update", reusing the installer's upgrade path. Needs a place to publish releases (e.g. GitHub Releases). |
+| 3 | ✅ **Self-update** | Checks public GitHub Releases and installs the Windows ZIP through the existing installer path. |
 
-**Tier 2: bigger wins**
+**Tier 2: integrations and resilience**
 
 | # | Item | Notes |
 |---|---|---|
-| 4 | **Two-way Discord bot** | In-game ↔ Discord chat bridge, staff slash commands (`/status`, `/kick`, `/ban`, `/restart`), and a live status message (players, next wipe, connect command). Needs a bot token. |
+| 4 | ✅ **Two-way Discord bot** | Shipped in v1.0.2: global chat bridge, staff slash commands (`/status`, `/kick`, `/ban`, `/restart`), and a live status message. Live verification still needs a configured bot and guild. |
 | 5 | ✅ **Wipe announcements** | Post to Discord and in-game at 24h / 1h / when the wipe is live, with the new map. |
-| 6 | **Map viewer** | Current map and a preview of the new map in the wipe flow before confirmation, including its seed and size, through the RustMaps API (needs a free key). |
-| 7 | **Off-site backups** | Upload to Cloudflare R2, S3 or Backblaze B2 (any S3-compatible service) after each backup, with its own retention. |
+| 6 | **Map viewer and wipe preview** | Current-map viewing shipped in v1.0.2. Add a pre-confirmation wipe preview with seed, size, and a clear unavailable state. Configure a RustMaps API key under Security. |
+| 7 | **Off-site backups** | Upload encrypted backups to an S3-compatible destination after each backup, with independent retention and restore verification. |
 | 8 | ✅ **Performance alerts** | Discord alerts for low FPS, high RAM, a fast-growing entity count or low disk space, each with a suggested fix. |
 
 **Tier 3: admin quality of life**
@@ -203,20 +263,20 @@ Ordered by priority. ✅ means done; the other items are planned.
 | 12 | ✅ **Advanced config editor** | Full `server.cfg` and convars with search, plus custom maps (`levelurl`). |
 | 13 | **Chat moderation** | Word filter, auto-mute, searchable chat logs. |
 
-**Tier 4: reach**
+**Tier 4: platform expansion**
 
 | # | Item | Notes |
 |---|---|---|
 | 14 | **Let's Encrypt with your domain** | No browser warning, easier for moderators. |
-| 15 | **Several servers in one RustDeck** | Server switcher, shared bans and admins. |
-| 16 | **Linux support** | Ubuntu with systemd and ufw. |
+| 15 | **Several servers in one product** | Decide single-instance versus multi-instance support during v2.0 architecture work; then scope isolation, server switching, and shared administration. |
+| 16 | **Linux support** | Evaluate against the selected games' dedicated-server support and operating requirements before committing to a Linux release. |
 | 17 | **Server listing sites** | rust-servers.net vote rewards, BattleMetrics links. |
 
 **Tier 5: deeper Rust server operations**
 
 | # | Item | Notes |
 |---|---|---|
-| 18 | **Wipe preview and safety** | Show the new map, seed, map size and wipe options before confirmation; make a pre-wipe backup and verify the server is ready before restarting. |
+| 18 | **Wipe preview and safety** | Pre-wipe backup verification and failure rollback shipped in v1.0.1. Add a map and settings preview, preflight checks, and clear confirmation before destructive changes. |
 | 19 | **Plugin health checks** | Surface plugin load failures and compatibility issues, and back up plugin configs before updates. |
 | 20 | **Server presets** | Save and switch between setups such as vanilla, PvE, solo/duo/trio and high-gather, including settings and plugin configs. |
 | 21 | **Player insights** | Show returning players, playtime trends and population changes across wipes. |
@@ -229,29 +289,29 @@ Ordered by priority. ✅ means done; the other items are planned.
 | 28 | **Rust connection troubleshooter** | Check game, query, RCON and Rust+ ports, then explain likely causes when players cannot connect. |
 | 29 | **Player onboarding page** | Provide server rules, wipe details and connection instructions for players before they join. |
 | 30 | **Server config validator** | Flag conflicting or suspicious settings and explain their gameplay impact before saving. |
-| 31 | **Wipe rollback** | Restore the previous save and settings if a wipe or update goes wrong. |
+| 31 | ✅ **Wipe rollback** | Shipped in v1.0.1: verify backups, restore transactionally, and attempt recovery when wipe processing fails. Keep real-server recovery testing in the release gate. |
 
-### Delivery order for Tier 5
+### Rust feature backlog and delivery notes
 
-Implement these features as small releases in dependency order. The feature numbers below refer to the Tier 5 table above; **#6 Map viewer** is included where it supports wipe preview.
+These tracks preserve the Rust-specific and cross-game work identified before the v2 direction changed. They are not the v2 release sequence; reprioritize them after game discovery and implement shared behavior through adapters where possible. The current-map viewer is shipped; the remaining #6 work is the wipe preview.
 
-Before releasing features that rely on Rust logs, RCON output or update behavior, complete **Tier 1 #1: Verify on real RustDedicated**. Use the fake server for repeatable development tests, then verify Rust-specific behavior against a real server.
+Before releasing features that rely on Rust logs, RCON output, wipe behavior, or updates, complete **Tier 1 #1: Verify on real RustDedicated**. Use the fake server for repeatable development tests, then verify Rust-specific behavior against a real server.
 
 #### Phase A: Safe, reviewable wipes
 
-**Includes:** #18 Wipe preview and safety, #26 Wipe-to-wipe comparison, #31 Wipe rollback, and #6 Map viewer.
+**Rust work:** #18 Wipe preview and safety, #26 Wipe-to-wipe comparison, the remaining #6 wipe-preview work, and real-server validation of the #31 rollback flow.
 
 1. Define a wipe preview from the proposed seed, map size, map URL (if used), and map/blueprint reset choices. Show the map image when the preview provider supports it; clearly show when a preview is unavailable.
 2. Add a preflight that checks the server is stopped or can be stopped cleanly, disk space is available, and a backup can be created before any save files are changed.
 3. Record the pre-wipe settings, plugin selection/configuration, wipe choices, backup reference and operation result so the next wipe can be compared.
 4. Require an explicit confirmation of destructive actions. Keep progress and errors visible in the dashboard and operation history.
-5. Add rollback using the recorded backup and settings. Verify restored files before starting the server; never report success if restoration is incomplete.
+5. Exercise the existing rollback using the recorded backup and settings. Verify restored files before starting the server; never report success if restoration is incomplete.
 
 **Done when:** a wipe can be previewed without changing files; a failed preflight leaves the live save untouched; a completed wipe is recorded; and a restore test returns the server to its pre-wipe state. Test map preview success, unavailable provider, backup failure, interrupted wipe and interrupted restore.
 
 #### Phase B: Safer configuration and plugins
 
-**Includes:** #30 Server config validator, #19 Plugin health checks, #27 Plugin compatibility view, and #20 Server presets.
+**Rust-first work:** #30 Server config validator, #19 Plugin health checks, #27 Plugin compatibility view, and #20 Server presets. Keep validation and preset formats game-aware so later adapters can reuse them without imposing Rust settings on other games.
 
 1. Build validation around settings RustDeck already understands. Separate blocking errors from warnings, explain each finding, and allow advanced users to review rather than silently rewriting unknown settings.
 2. Report plugin load failures from logs and the current installed plugin list. Back up plugin files/configs before update or preset application.
@@ -260,20 +320,22 @@ Before releasing features that rely on Rust logs, RCON output or update behavior
 
 **Done when:** validation does not alter settings on its own; plugin errors link to useful log details; unknown compatibility is explicit; and applying or reverting a preset is backed up, previewed and audited.
 
-#### Phase C: Diagnose server health and connectivity
+#### Phase C: Off-site backups and operational diagnosis
 
-**Includes:** #23 Performance diagnosis and #28 Rust connection troubleshooter.
+**Potential shared work:** #7 Off-site backups and #23 Performance diagnosis. #28 remains Rust-specific unless the selected game's network model supports a common check.
 
-1. Reuse existing metrics, logs and network checks. Correlate symptoms over time and show the observations behind each suggested cause.
-2. Check local configuration, listeners, Windows Firewall rules and port assignments for Rust game, query, RCON and Rust+ traffic.
-3. Clearly distinguish checks RustDeck can perform locally from external reachability checks that require a probe outside the server or the VPS provider's firewall.
-4. Keep recommendations advisory: do not automatically change firewall rules or server settings.
+1. Define provider credentials, encryption, key recovery, retention, and estimated storage/transfer costs before adding an S3-compatible destination.
+2. Upload only completed, locally verified archives. Verify the remote checksum before applying retention cleanup, and retry failed transfers without creating duplicate backups.
+3. Restore a remote archive into a staging location and verify it before replacing server data. Preserve rollback behavior if restore fails.
+4. Reuse existing metrics, logs, and network checks. Correlate symptoms over time and show the observations behind each performance diagnosis.
+5. Check local configuration, listeners, Windows Firewall rules, and port assignments for Rust game, query, RCON, and Rust+ traffic.
+6. Distinguish local checks from external reachability checks that require a probe outside the server or the VPS provider's firewall. Keep recommendations advisory.
 
-**Done when:** each diagnosis cites the measurements/checks that triggered it, missing data is reported as unknown, and tests cover healthy, misconfigured and inconclusive cases.
+**Done when:** remote backups can be uploaded, verified, retained, and restored without exposing credentials or risking the live save; each diagnosis cites its evidence; missing data is reported as unknown; and tests cover healthy, misconfigured, interrupted, and inconclusive cases.
 
 #### Phase D: Player, staff and community tools
 
-**Includes:** #21 Player insights, #22 Moderation workflow, #29 Player onboarding page, and #25 Scheduled in-game events.
+**Potential shared work:** #21 Player insights, #22 Moderation workflow, #29 Player onboarding page, and #25 Scheduled in-game events. Define shared concepts first, then expose only the actions each game supports.
 
 1. Use existing player sessions and profiles for returning-player and population trends. Define retention periods and avoid presenting incomplete history as exact.
 2. Add staff notes, warnings and evidence references to player profiles with role checks and an audit trail. Keep staff-only material out of public/player-facing views.
@@ -284,7 +346,7 @@ Before releasing features that rely on Rust logs, RCON output or update behavior
 
 #### Phase E: Isolated test server
 
-**Includes:** #24 Test server mode.
+**Cross-game work:** #24 Test server mode. Validate instance isolation and lifecycle behavior separately for every supported game.
 
 1. Reuse the backup/restore and preset formats from Phases A and B to prepare a separate test identity.
 2. Require distinct ports, identity, save directory and process tracking so the test instance cannot overwrite or accidentally control the live server.
