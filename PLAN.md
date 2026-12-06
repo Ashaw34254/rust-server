@@ -189,7 +189,7 @@ Ordered by priority. ✅ means done; the other items are planned.
 |---|---|---|
 | 4 | **Two-way Discord bot** | In-game ↔ Discord chat bridge, staff slash commands (`/status`, `/kick`, `/ban`, `/restart`), and a live status message (players, next wipe, connect command). Needs a bot token. |
 | 5 | ✅ **Wipe announcements** | Post to Discord and in-game at 24h / 1h / when the wipe is live, with the new map. |
-| 6 | **Map viewer** | Current map, and seed previews before a wipe, through the RustMaps API (needs a free key). |
+| 6 | **Map viewer** | Current map and a preview of the new map in the wipe flow before confirmation, including its seed and size, through the RustMaps API (needs a free key). |
 | 7 | **Off-site backups** | Upload to Cloudflare R2, S3 or Backblaze B2 (any S3-compatible service) after each backup, with its own retention. |
 | 8 | ✅ **Performance alerts** | Discord alerts for low FPS, high RAM, a fast-growing entity count or low disk space, each with a suggested fix. |
 
@@ -211,6 +211,94 @@ Ordered by priority. ✅ means done; the other items are planned.
 | 15 | **Several servers in one RustDeck** | Server switcher, shared bans and admins. |
 | 16 | **Linux support** | Ubuntu with systemd and ufw. |
 | 17 | **Server listing sites** | rust-servers.net vote rewards, BattleMetrics links. |
+
+**Tier 5: deeper Rust server operations**
+
+| # | Item | Notes |
+|---|---|---|
+| 18 | **Wipe preview and safety** | Show the new map, seed, map size and wipe options before confirmation; make a pre-wipe backup and verify the server is ready before restarting. |
+| 19 | **Plugin health checks** | Surface plugin load failures and compatibility issues, and back up plugin configs before updates. |
+| 20 | **Server presets** | Save and switch between setups such as vanilla, PvE, solo/duo/trio and high-gather, including settings and plugin configs. |
+| 21 | **Player insights** | Show returning players, playtime trends and population changes across wipes. |
+| 22 | **Moderation workflow** | Shared staff notes, warnings and evidence links, with a clear history of actions for each player. |
+| 23 | **Performance diagnosis** | Correlate FPS, memory, entity counts and log errors to suggest likely causes of slowdowns. |
+| 24 | **Test server mode** | Clone live settings and plugins to a separate test server to check updates before applying them to the main server. |
+| 25 | **Scheduled in-game events** | Coordinate announcements and supported plugin events, such as community nights or wipe-day events. |
+| 26 | **Wipe-to-wipe comparison** | Show changes in seed, map size, rates, plugins and server rules between wipes. |
+| 27 | **Plugin compatibility view** | Show tested Rust, Oxide/Carbon and plugin versions together, with warnings before updates. |
+| 28 | **Rust connection troubleshooter** | Check game, query, RCON and Rust+ ports, then explain likely causes when players cannot connect. |
+| 29 | **Player onboarding page** | Provide server rules, wipe details and connection instructions for players before they join. |
+| 30 | **Server config validator** | Flag conflicting or suspicious settings and explain their gameplay impact before saving. |
+| 31 | **Wipe rollback** | Restore the previous save and settings if a wipe or update goes wrong. |
+
+### Delivery order for Tier 5
+
+Implement these features as small releases in dependency order. The feature numbers below refer to the Tier 5 table above; **#6 Map viewer** is included where it supports wipe preview.
+
+Before releasing features that rely on Rust logs, RCON output or update behavior, complete **Tier 1 #1: Verify on real RustDedicated**. Use the fake server for repeatable development tests, then verify Rust-specific behavior against a real server.
+
+#### Phase A: Safe, reviewable wipes
+
+**Includes:** #18 Wipe preview and safety, #26 Wipe-to-wipe comparison, #31 Wipe rollback, and #6 Map viewer.
+
+1. Define a wipe preview from the proposed seed, map size, map URL (if used), and map/blueprint reset choices. Show the map image when the preview provider supports it; clearly show when a preview is unavailable.
+2. Add a preflight that checks the server is stopped or can be stopped cleanly, disk space is available, and a backup can be created before any save files are changed.
+3. Record the pre-wipe settings, plugin selection/configuration, wipe choices, backup reference and operation result so the next wipe can be compared.
+4. Require an explicit confirmation of destructive actions. Keep progress and errors visible in the dashboard and operation history.
+5. Add rollback using the recorded backup and settings. Verify restored files before starting the server; never report success if restoration is incomplete.
+
+**Done when:** a wipe can be previewed without changing files; a failed preflight leaves the live save untouched; a completed wipe is recorded; and a restore test returns the server to its pre-wipe state. Test map preview success, unavailable provider, backup failure, interrupted wipe and interrupted restore.
+
+#### Phase B: Safer configuration and plugins
+
+**Includes:** #30 Server config validator, #19 Plugin health checks, #27 Plugin compatibility view, and #20 Server presets.
+
+1. Build validation around settings RustDeck already understands. Separate blocking errors from warnings, explain each finding, and allow advanced users to review rather than silently rewriting unknown settings.
+2. Report plugin load failures from logs and the current installed plugin list. Back up plugin files/configs before update or preset application.
+3. Show Rust, Oxide/Carbon and plugin version information with its evidence and freshness. Mark compatibility as unknown unless it has been verified; do not imply that version matching guarantees compatibility.
+4. Define presets as an exportable set of server settings and plugin configuration. Exclude credentials and machine-specific paths. Show a diff and validate the preset before applying it.
+
+**Done when:** validation does not alter settings on its own; plugin errors link to useful log details; unknown compatibility is explicit; and applying or reverting a preset is backed up, previewed and audited.
+
+#### Phase C: Diagnose server health and connectivity
+
+**Includes:** #23 Performance diagnosis and #28 Rust connection troubleshooter.
+
+1. Reuse existing metrics, logs and network checks. Correlate symptoms over time and show the observations behind each suggested cause.
+2. Check local configuration, listeners, Windows Firewall rules and port assignments for Rust game, query, RCON and Rust+ traffic.
+3. Clearly distinguish checks RustDeck can perform locally from external reachability checks that require a probe outside the server or the VPS provider's firewall.
+4. Keep recommendations advisory: do not automatically change firewall rules or server settings.
+
+**Done when:** each diagnosis cites the measurements/checks that triggered it, missing data is reported as unknown, and tests cover healthy, misconfigured and inconclusive cases.
+
+#### Phase D: Player, staff and community tools
+
+**Includes:** #21 Player insights, #22 Moderation workflow, #29 Player onboarding page, and #25 Scheduled in-game events.
+
+1. Use existing player sessions and profiles for returning-player and population trends. Define retention periods and avoid presenting incomplete history as exact.
+2. Add staff notes, warnings and evidence references to player profiles with role checks and an audit trail. Keep staff-only material out of public/player-facing views.
+3. Provide a shareable onboarding page containing configured server rules, wipe details and connection instructions; do not expose admin settings or credentials.
+4. Schedule announcements first. Add event actions only for integrations/plugins RustDeck can verify, with preview, permission checks, cancellation and execution history.
+
+**Done when:** each role can only view or change permitted information; player-facing content contains no private staff data; and scheduled actions can be reviewed, cancelled and audited.
+
+#### Phase E: Isolated test server
+
+**Includes:** #24 Test server mode.
+
+1. Reuse the backup/restore and preset formats from Phases A and B to prepare a separate test identity.
+2. Require distinct ports, identity, save directory and process tracking so the test instance cannot overwrite or accidentally control the live server.
+3. Provide explicit resource checks before cloning; show what is copied and what is intentionally excluded.
+4. Test Rust updates and plugin changes on the isolated instance, then present results for an operator to review. Never promote changes to production automatically.
+
+**Done when:** live and test instances can run without sharing mutable save/config files or conflicting ports; a test failure cannot affect the live server; and cleanup only removes the specifically selected test instance.
+
+#### Release gates for every phase
+
+- Add focused backend and frontend tests for success, failure and restart/recovery behavior; run the existing typecheck and build.
+- Verify role permissions, audit events and secret handling for every new action.
+- Exercise workflows with the fake server, then perform a documented smoke test against RustDedicated before marking Rust-specific behavior complete.
+- Update the Dashboard tabs in `README.md` only when a feature is shipped; keep this section as planned work until then.
 
 ---
 

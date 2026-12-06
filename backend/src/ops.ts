@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { alert } from './alerts.js';
-import { createBackup } from './backups.js';
+import { createBackup, restoreBackup, type BackupInfo } from './backups.js';
 import { addOp } from './history.js';
 import { errorMessage, HttpError } from './errors.js';
 import { installedBuildId, jobs, latestBuildId, runJob, updateServerFiles } from './installer.js';
@@ -227,27 +227,65 @@ export function wipeOp(opts: WipeOptions, label?: string) {
 
     await ctx.countdown(opts.warnMinutes, opts.blueprints ? 'Full wipe (map + blueprints)' : 'Map wipe');
     const wasRunning = server.running;
-    if (wasRunning) {
-      ctx.phase('Stopping the server');
-      await server.stop();
+    const previousSeed = getSettings().seed;
+    let preWipeBackup: BackupInfo | null = null;
+    let wipeStarted = false;
+    try {
+      if (wasRunning) {
+        ctx.phase('Stopping the server');
+        await server.stop();
+      }
+      ctx.phase('Backing up before the wipe');
+      try {
+        preWipeBackup = await createBackup('pre-wipe');
+      } catch (err) {
+        // There is nothing to restore if this server has no world or plugin data yet.
+        if (!(err instanceof HttpError && err.statusCode === 400)) throw err;
+      }
+      if (opts.update) {
+        ctx.phase('Updating Rust');
+        await updateGameFiles();
+      }
+      ctx.phase('Wiping');
+      wipeStarted = true;
+      const removed = wipeFiles(opts.blueprints);
+      if (opts.newSeed) updateSettings({ seed: Math.floor(Math.random() * 2147483646) + 1 });
+      if (wasRunning) {
+        ctx.phase('Starting the server');
+        await startServer();
+      }
+      return `Removed ${removed.length} file${removed.length === 1 ? '' : 's'}${opts.newSeed ? `, new seed ${getSettings().seed}` : ''}.${wasRunning ? ' The server is generating the new map.' : ''}`;
+    } catch (err) {
+      const recoveryErrors: string[] = [];
+      if (wipeStarted && preWipeBackup) {
+        try {
+          if (server.running) await server.stop();
+          ctx.phase('Restoring the pre-wipe backup');
+          await restoreBackup(preWipeBackup.name, { skipSafetyBackup: true });
+        } catch (restoreErr) {
+          recoveryErrors.push(`could not restore the pre-wipe backup: ${errorMessage(restoreErr)}`);
+        }
+      }
+      if (getSettings().seed !== previousSeed) {
+        try {
+          updateSettings({ seed: previousSeed });
+        } catch (settingsErr) {
+          recoveryErrors.push(`could not restore the previous seed: ${errorMessage(settingsErr)}`);
+        }
+      }
+      if (wasRunning && recoveryErrors.length === 0 && !server.running) {
+        try {
+          ctx.phase('Restarting the server after the failed wipe');
+          await startServer();
+        } catch (startErr) {
+          recoveryErrors.push(`could not restart the server: ${errorMessage(startErr)}`);
+        }
+      }
+      if (recoveryErrors.length) {
+        throw new Error(`Wipe failed: ${errorMessage(err)}. Recovery also failed: ${recoveryErrors.join('; ')}`);
+      }
+      throw err;
     }
-    ctx.phase('Backing up before the wipe');
-    await createBackup('pre-wipe').catch((err) => {
-      // A wipe without a backup is still allowed when there was nothing to back up.
-      if (!(err instanceof HttpError && err.statusCode === 400)) throw err;
-    });
-    if (opts.update) {
-      ctx.phase('Updating Rust');
-      await updateGameFiles();
-    }
-    ctx.phase('Wiping');
-    const removed = wipeFiles(opts.blueprints);
-    if (opts.newSeed) updateSettings({ seed: Math.floor(Math.random() * 2147483646) + 1 });
-    if (wasRunning) {
-      ctx.phase('Starting the server');
-      await startServer();
-    }
-    return `Removed ${removed.length} file${removed.length === 1 ? '' : 's'}${opts.newSeed ? `, new seed ${getSettings().seed}` : ''}.${wasRunning ? ' The server is generating the new map.' : ''}`;
   });
 }
 
